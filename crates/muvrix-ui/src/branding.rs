@@ -66,6 +66,10 @@ impl BrandPalette {
     pub const PINK: Color32 = Color32::from_rgb(244, 114, 182);
     /// Dark destructive surface fill.
     pub const DANGER_BG: Color32 = Color32::from_rgb(60, 22, 22);
+    /// Dark amber surface fill.
+    pub const DARK_AMBER_BG: Color32 = Color32::from_rgb(35, 20, 10);
+    /// Dark red surface fill.
+    pub const DARK_RED_BG: Color32 = Color32::from_rgb(35, 15, 15);
 
     /// Maps the user-selectable accent to its palette token, so views carry no
     /// literal accent colours. One accent is the rule; the alternatives exist

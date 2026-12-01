@@ -1099,7 +1099,7 @@ impl MuvrixApp {
                     ui.painter().rect(
                         recon_rect,
                         6.0_f32,
-                        Color32::from_rgba_premultiplied(35, 20, 10, 240),
+                        BrandPalette::DARK_AMBER_BG,
                         Stroke::new(1.5_f32, BrandPalette::WARN_ORANGE),
                         StrokeKind::Inside,
                     );
@@ -1375,7 +1375,7 @@ impl MuvrixApp {
                         ui.painter().rect(
                             card_rect,
                             8.0_f32,
-                            Color32::from_rgba_premultiplied(35, 15, 15, 240),
+                            BrandPalette::DARK_RED_BG,
                             Stroke::new(1.5_f32, BrandPalette::DANGER_RED),
                             egui::StrokeKind::Inside,
                         );
@@ -1609,12 +1609,7 @@ impl MuvrixApp {
                                     ],
                                     Stroke::new(
                                         1.0_f32,
-                                        Color32::from_rgba_unmultiplied(
-                                            165,
-                                            175,
-                                            185,
-                                            (alpha * 255.0) as u8,
-                                        ),
+                                        BrandPalette::with_alpha(BrandPalette::SECONDARY_TEXT, (alpha * 255.0) as u8),
                                     ),
                                 );
                             }
