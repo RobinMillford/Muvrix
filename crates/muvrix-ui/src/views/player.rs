@@ -1888,7 +1888,7 @@ impl MuvrixApp {
 
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new("Alt+M to toggle · Esc to dismiss")
+                        RichText::new("Alt+M toggles, Esc dismisses")
                             .size(10.0)
                             .color(BrandPalette::MUTED_TEXT),
                     );
@@ -1954,7 +1954,7 @@ impl MuvrixApp {
                 let codec_desc = if audio_codec.is_empty() {
                     "Audio Stream".to_string()
                 } else {
-                    format!("Codec: {}", audio_codec.to_uppercase())
+                    format!("Codec: {audio_codec}")
                 };
                 ui.label(
                     RichText::new(codec_desc)
@@ -3245,7 +3245,7 @@ impl MuvrixApp {
                         export_clicked = true;
                     }
                     ui.label(
-                        RichText::new("Ctrl+I toggles · Ctrl+Shift+I exports")
+                        RichText::new("Ctrl+I toggles, Ctrl+Shift+I exports")
                             .size(9.5)
                             .color(BrandPalette::MUTED_TEXT),
                     );
@@ -3406,7 +3406,7 @@ impl MuvrixApp {
 
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new("K / J adjust audio · H / G adjust subtitles")
+                    RichText::new("K / J adjust audio; H / G adjust subtitles")
                         .size(9.5)
                         .color(BrandPalette::MUTED_TEXT),
                 );

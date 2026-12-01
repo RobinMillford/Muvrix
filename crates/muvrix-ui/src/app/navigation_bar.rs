@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText, Vec2};
+use eframe::egui::{self, RichText, Vec2};
 
 use crate::app::{format_codec_name, MuvrixApp};
 use crate::branding::{self, BrandPalette};
@@ -40,7 +40,7 @@ impl MuvrixApp {
                             .color(if self.accent_color == AccentColor::Lime {
                                 BrandPalette::ELECTRIC_LIME
                             } else {
-                                Color32::from_rgb(80, 180, 255)
+                                BrandPalette::ACCENT_BLUE
                             }),
                     );
 
@@ -126,9 +126,9 @@ impl MuvrixApp {
                         };
                         let active_secondary = secondary_views.iter().find(|(v, _)| *v == self.current_view);
                         let more_label = if let Some((_, label)) = active_secondary {
-                            format!("{} ▾", label)
+                            label.to_string()
                         } else {
-                            "More ▾".to_string()
+                            "More".to_string()
                         };
                         let is_sec_active = active_secondary.is_some();
                         let more_rich = if is_sec_active {
@@ -316,9 +316,9 @@ impl MuvrixApp {
                             active_name.to_string()
                         };
                         let prof_label = if is_wide {
-                            format!("👤 {active_name} ▾")
+                            active_name.to_string()
                         } else {
-                            format!("👤 {short_name} ▾")
+                            short_name.clone()
                         };
                         let prof_rich = RichText::new(prof_label)
                             .strong()
@@ -338,15 +338,14 @@ impl MuvrixApp {
                                 ui.label(
                                     RichText::new("Playback Profiles")
                                         .size(11.0)
-                                        .color(Color32::from_rgb(180, 160, 100)),
+                                        .color(BrandPalette::SECONDARY_TEXT),
                                 );
                                 ui.separator();
 
                                 let profiles = self.available_profiles.clone();
                                 for p in profiles {
                                     let is_active = self.active_profile.as_ref().map(|a| a.id) == Some(p.id);
-                                    let prefix = if is_active { "✔ " } else { "   " };
-                                    let item_label = format!("{prefix}{}", p.name);
+                                    let item_label = p.name.clone();
                                     let item_rich = if is_active {
                                         RichText::new(item_label).strong().color(BrandPalette::OBSIDIAN)
                                     } else {
@@ -362,7 +361,7 @@ impl MuvrixApp {
                                 if ui.button("+ New Profile...").clicked() {
                                     self.new_profile_dialog_open = true;
                                 }
-                                if ui.button("⚙ Manage Profiles...").clicked() {
+                                if ui.button("Manage Profiles...").clicked() {
                                     self.current_view = AppView::Settings;
                                     self.settings_tab = crate::views::SettingsTab::Profiles;
                                 }
@@ -390,7 +389,7 @@ impl MuvrixApp {
                                 ui.label(
                                     RichText::new("Test Presets")
                                         .size(11.0)
-                                        .color(Color32::from_rgb(180, 160, 100)),
+                                        .color(BrandPalette::SECONDARY_TEXT),
                                 );
 
                                 if ui.button("H.264 (MP4)").clicked() {
@@ -483,9 +482,9 @@ impl MuvrixApp {
                             let a_clean = format_codec_name(&afmt);
                             if is_wide {
                                 let badge = if !a_clean.is_empty() {
-                                    format!("{}×{} · {} · {} · HW: {}", w, h, v_clean, a_clean, hw)
+                                    format!("{w}×{h}  {v_clean}  {a_clean}  {hw}")
                                 } else {
-                                    format!("{}×{} · {} · HW: {}", w, h, v_clean, hw)
+                                    format!("{w}×{h}  {v_clean}  {hw}")
                                 };
                                 ui_components::badge_pill(
                                     ui,
@@ -506,7 +505,7 @@ impl MuvrixApp {
                                     "Video".to_string()
                                 };
                                 let compact_meta = if !hw.is_empty() && hw != "no" {
-                                    format!("{} · {}", res_label, hw)
+                                    format!("{res_label}  {hw}")
                                 } else {
                                     res_label
                                 };

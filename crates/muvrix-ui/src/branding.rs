@@ -34,6 +34,8 @@ impl BrandPalette {
     pub const ELECTRIC_LIME: Color32 = Color32::from_rgb(197, 243, 106);
     /// Electric lime hover/highlight state (#D7F58C).
     pub const ELECTRIC_LIME_HOVER: Color32 = Color32::from_rgb(215, 245, 140);
+    /// Alternate accent for the non-lime profile (#50B4FF).
+    pub const ACCENT_BLUE: Color32 = Color32::from_rgb(80, 180, 255);
 
     // Compatibility aliases
     pub const ELEVATED_SURFACE: Color32 = Self::SLATE_SURFACE;

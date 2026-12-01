@@ -8,6 +8,11 @@ use eframe::egui::{self, Color32, Frame, Margin, Response, RichText, Stroke, Ui,
 pub use crate::branding::BrandPalette;
 use crate::icons::{self, Icon};
 
+/// One radius per nesting level: every panel surface shares a single radius,
+/// pills and keycaps use the smaller control radius. No ad-hoc 12/14/16 mix.
+pub const RADIUS_PANEL: f32 = 10.0;
+pub const RADIUS_CONTROL: f32 = 6.0;
+
 // Canonical Design Tokens (re-exported for direct ergonomic access)
 pub const OBSIDIAN: Color32 = BrandPalette::OBSIDIAN;
 pub const SECONDARY_BG: Color32 = BrandPalette::SECONDARY_BG;
@@ -25,7 +30,7 @@ pub fn card_frame() -> Frame {
     Frame::new()
         .fill(BrandPalette::SLATE_SURFACE)
         .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
-        .corner_radius(10.0_f32)
+        .corner_radius(RADIUS_PANEL)
         .inner_margin(Margin::same(14))
 }
 
@@ -34,16 +39,16 @@ pub fn highlighted_card_frame() -> Frame {
     Frame::new()
         .fill(BrandPalette::ELEVATED_CARD)
         .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-        .corner_radius(12.0_f32)
-        .inner_margin(Margin::same(16))
+        .corner_radius(RADIUS_PANEL)
+        .inner_margin(Margin::same(14))
 }
 
 /// Hero card frame for dashboard top banners.
 pub fn hero_frame() -> Frame {
     Frame::new()
-        .fill(BrandPalette::OBSIDIAN)
-        .stroke(Stroke::new(1.5_f32, BrandPalette::BORDER_SLATE))
-        .corner_radius(14.0_f32)
+        .fill(BrandPalette::SECONDARY_BG)
+        .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
+        .corner_radius(RADIUS_PANEL)
         .inner_margin(Margin::same(20))
 }
 
@@ -112,19 +117,15 @@ pub fn keycap_with_color(ui: &mut Ui, text: &str, color: Color32) -> Response {
 }
 
 /// Renders a small metadata or status badge pill (e.g. "4K", "1080p", "Active").
+/// Badges use the body face, not monospace: code is the only material that
+/// earns a monospace face, and metadata is not code.
 pub fn badge_pill(ui: &mut Ui, text: &str, bg_color: Color32, text_color: Color32) -> Response {
     Frame::new()
         .fill(bg_color)
-        .corner_radius(4.0_f32)
-        .inner_margin(Margin::symmetric(6, 2))
+        .corner_radius(RADIUS_CONTROL)
+        .inner_margin(Margin::symmetric(7, 3))
         .show(ui, |ui| {
-            ui.label(
-                RichText::new(text)
-                    .monospace()
-                    .size(10.5)
-                    .strong()
-                    .color(text_color),
-            )
+            ui.label(RichText::new(text).size(11.0).color(text_color))
         })
         .response
 }
@@ -225,20 +226,20 @@ pub fn empty_state_box(
         ui.vertical_centered(|ui| {
             ui.add_space(16.0);
             if let Some(ic) = icon {
-                icons::icon_label(ui, ic, 40.0, BrandPalette::BORDER_SLATE);
+                icons::icon_label(ui, ic, 40.0, BrandPalette::SECONDARY_TEXT);
                 ui.add_space(8.0);
             }
             ui.label(
                 RichText::new(title)
                     .strong()
                     .size(15.0)
-                    .color(BrandPalette::SECONDARY_TEXT),
+                    .color(BrandPalette::PRIMARY_TEXT),
             );
             ui.add_space(2.0);
             ui.label(
                 RichText::new(subtitle)
                     .size(12.0)
-                    .color(Color32::from_gray(130)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
             if let Some(action) = action_text {
                 ui.add_space(12.0);
@@ -262,9 +263,9 @@ mod tests {
 
     #[test]
     fn component_frames_have_consistent_corner_radii() {
-        assert_eq!(card_frame().corner_radius, 10.0.into());
-        assert_eq!(highlighted_card_frame().corner_radius, 12.0.into());
-        assert_eq!(hero_frame().corner_radius, 14.0.into());
+        assert_eq!(card_frame().corner_radius, RADIUS_PANEL.into());
+        assert_eq!(highlighted_card_frame().corner_radius, RADIUS_PANEL.into());
+        assert_eq!(hero_frame().corner_radius, RADIUS_PANEL.into());
     }
 
     #[test]
