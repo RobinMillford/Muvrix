@@ -68,6 +68,7 @@ jobs:
             libssl-dev \
             libssh2-1-dev \
             zlib1g-dev \
+            ffmpeg \
             python3
 
       - name: Build pinned libmpv 0.42.0 from upstream tag

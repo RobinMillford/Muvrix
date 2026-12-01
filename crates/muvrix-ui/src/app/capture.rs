@@ -149,6 +149,10 @@ impl MuvrixApp {
 
     /// Takes the pending readback request for the runner to service after it
     /// has composited the frame.
+    ///
+    /// Only the native Linux runner reads back framebuffers, so off Linux this
+    /// is unused but kept compiled (it also keeps `pending` a live field).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(crate) fn take_pending_capture(&mut self) -> Option<(PathBuf, String)> {
         let name = self.capture.pending.take()?;
         let dir = self.capture.dir.clone()?;
@@ -156,6 +160,7 @@ impl MuvrixApp {
     }
 
     /// Writes a readback buffer (already flipped to top-down RGBA) to disk.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(crate) fn save_capture(
         &self,
         dir: &std::path::Path,
