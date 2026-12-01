@@ -249,6 +249,7 @@ pub struct HostEvidence {
     pub portal_file_chooser: PortalProbe,
 }
 
+#[cfg(unix)]
 fn socket_state(path: Option<PathBuf>) -> Option<SocketState> {
     let path = path?;
     if !path.exists() {
@@ -258,6 +259,17 @@ fn socket_state(path: Option<PathBuf>) -> Option<SocketState> {
         Ok(_) => Some(SocketState::Connectable),
         Err(_) => Some(SocketState::Present),
     }
+}
+
+// Non-Unix hosts have no Unix-domain sockets to probe; a present path is the
+// strongest evidence available.
+#[cfg(not(unix))]
+fn socket_state(path: Option<PathBuf>) -> Option<SocketState> {
+    let path = path?;
+    if !path.exists() {
+        return Some(SocketState::Absent);
+    }
+    Some(SocketState::Present)
 }
 
 fn wayland_socket_path() -> Option<PathBuf> {

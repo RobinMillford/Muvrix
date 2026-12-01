@@ -20,7 +20,9 @@ use muvrix_player::NativeDisplay;
 ///   path.
 /// * Windows/macOS: not implemented here (see the phase-1.8 platform designs).
 pub fn from_creation_context(cc: &eframe::CreationContext<'_>) -> Option<NativeDisplay> {
-    use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+    use raw_window_handle::HasDisplayHandle;
+    #[cfg(target_os = "linux")]
+    use raw_window_handle::RawDisplayHandle;
 
     let handle = match cc.display_handle() {
         Ok(handle) => handle,

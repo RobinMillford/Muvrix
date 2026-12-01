@@ -285,10 +285,14 @@ jobs:
 
       - name: Enforce pinned engine version (fail on drift)
         run: |
-          INSTALLED_VERSION=$(brew list --versions mpv | awk '{print $2}')
-          echo "Installed mpv version: ${INSTALLED_VERSION}"
+          # Homebrew appends a revision suffix (e.g. 0.42.0_1) when it rebuilds
+          # a formula without an upstream version bump; compare only the
+          # upstream version component.
+          RAW_VERSION=$(brew list --versions mpv | awk '{print $2}')
+          INSTALLED_VERSION="${RAW_VERSION%%_*}"
+          echo "Installed mpv version: ${RAW_VERSION} (upstream ${INSTALLED_VERSION})"
           if [ "${INSTALLED_VERSION}" != "0.42.0" ]; then
-            echo "::error::Homebrew mpv version is ${INSTALLED_VERSION}, not 0.42.0. The CI contract requires the pinned 0.42.0 engine (see docs/phase-1.4/phase-1.4-engine-baseline-manifest.md)."
+            echo "::error::Homebrew mpv version is ${RAW_VERSION}, not 0.42.0. The CI contract requires the pinned 0.42.0 engine (see docs/phase-1.4/phase-1.4-engine-baseline-manifest.md)."
             exit 1
           fi
 
