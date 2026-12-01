@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Vec2};
 use muvrix_player::{
-    AbLoopState, AccentColor, CropPreset, PlaybackState, ScalingMode, SeekMode, SteppingPreset,
-    ThemeMode, TrackInfo, TrackType,
+    AbLoopState, CropPreset, PlaybackState, ScalingMode, SeekMode, SteppingPreset, ThemeMode,
+    TrackInfo, TrackType,
 };
 
 use crate::app::actions::{PlayerAction, ASPECT_PRESETS};
@@ -188,7 +188,7 @@ impl MuvrixApp {
                 let deck = egui::Frame::NONE
                     .fill(BrandPalette::ELEVATED_CARD.gamma_multiply(0.94))
                     .stroke(egui::Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-                    .corner_radius(10.0_f32)
+                    .corner_radius(crate::ui_components::RADIUS_PANEL)
                     .inner_margin(egui::Margin::symmetric(12, 8))
                     .show(ui, |ui| {
                         ui.add_space(1.0);
@@ -270,7 +270,7 @@ impl MuvrixApp {
                                     response.rect.center(),
                                     egui::vec2(response.rect.width(), 6.0),
                                 );
-                                painter.rect_filled(rail, 3.0, Color32::from_gray(64));
+                                painter.rect_filled(rail, 3.0, BrandPalette::RAIL_TRACK);
 
                                 let accent = ui.visuals().selection.bg_fill;
                                 let frac = (slider_val / max_dur).clamp(0.0, 1.0) as f32;
@@ -325,18 +325,18 @@ impl MuvrixApp {
                                             if (mouse_pos.x - x_a).abs() <= 7.0 {
                                                 hovered_ab_point = Some(a);
                                                 hover_detail = Some(format!(
-                                                    "🔁 A-B Loop Point A: {} (click to seek)",
+                                                    "A-B loop point A: {} (click to seek)",
                                                     format_timestamp_ms(a)
                                                 ));
                                             } else if (mouse_pos.x - x_b).abs() <= 7.0 {
                                                 hovered_ab_point = Some(b);
                                                 hover_detail = Some(format!(
-                                                    "🔁 A-B Loop Point B: {} (click to seek)",
+                                                    "A-B loop point B: {} (click to seek)",
                                                     format_timestamp_ms(b)
                                                 ));
                                             } else if mouse_pos.x >= x_a && mouse_pos.x <= x_b {
                                                 hover_detail = Some(format!(
-                                                    "🔁 Active A-B Loop: {} ➔ {} (Span: {:.2}s)",
+                                                    "Active A-B loop: {} to {} ({:.2}s)",
                                                     format_timestamp_ms(a),
                                                     format_timestamp_ms(b),
                                                     (b - a).max(0.0)
@@ -350,7 +350,7 @@ impl MuvrixApp {
                                             if (mouse_pos.x - x_a).abs() <= 7.0 {
                                                 hovered_ab_point = Some(a);
                                                 hover_detail = Some(format!(
-                                                    "🔁 A-B Loop Point A: {} (waiting for Point B)",
+                                                    "A-B loop point A: {} (waiting for point B)",
                                                     format_timestamp_ms(a)
                                                 ));
                                             }
@@ -373,7 +373,7 @@ impl MuvrixApp {
                                                     .map(|n| format!(" — {}", n))
                                                     .unwrap_or_default();
                                                 hover_detail = Some(format!(
-                                                    "🔖 {} ({}){}",
+                                                    "Bookmark {} ({}){}",
                                                     bm.label,
                                                     format_timestamp_ms(bm.timestamp_seconds()),
                                                     note_str
@@ -392,7 +392,7 @@ impl MuvrixApp {
                                             if (mouse_pos.x - x).abs() <= 7.0 {
                                                 hovered_chapter = Some((ch.index, ch.time));
                                                 hover_detail = Some(format!(
-                                                    "📑 Chapter {}: {} ({})",
+                                                    "Chapter {}: {} ({})",
                                                     ch.index + 1,
                                                     ch.title,
                                                     format_timestamp_ms(ch.time)
@@ -441,7 +441,7 @@ impl MuvrixApp {
                                         painter.rect_filled(
                                             loop_rect,
                                             2.0,
-                                            Color32::from_rgba_unmultiplied(197, 243, 106, 45),
+                                            BrandPalette::with_alpha(BrandPalette::ELECTRIC_LIME, 45),
                                         );
                                         painter.line_segment(
                                             [
@@ -450,7 +450,7 @@ impl MuvrixApp {
                                             ],
                                             Stroke::new(
                                                 1.0_f32,
-                                                Color32::from_rgba_unmultiplied(197, 243, 106, 160),
+                                                BrandPalette::with_alpha(BrandPalette::ELECTRIC_LIME, 160),
                                             ),
                                         );
                                         painter.line_segment(
@@ -460,7 +460,7 @@ impl MuvrixApp {
                                             ],
                                             Stroke::new(
                                                 1.0_f32,
-                                                Color32::from_rgba_unmultiplied(197, 243, 106, 160),
+                                                BrandPalette::with_alpha(BrandPalette::ELECTRIC_LIME, 160),
                                             ),
                                         );
 
@@ -550,15 +550,7 @@ impl MuvrixApp {
                             let chapters = self.controller.chapters();
                             if duration > 0.0 && !chapters.is_empty() {
                                 let painter = ui.painter();
-                                let notch_col = match self.accent_color {
-                                    AccentColor::Lime => BrandPalette::ELECTRIC_LIME,
-                                    AccentColor::Blue => Color32::from_rgb(60, 150, 245),
-                                    AccentColor::Purple => Color32::from_rgb(168, 85, 247),
-                                    AccentColor::Teal => Color32::from_rgb(20, 184, 166),
-                                    AccentColor::Green => Color32::from_rgb(74, 222, 128),
-                                    AccentColor::Orange => Color32::from_rgb(249, 115, 22),
-                                    AccentColor::Red => Color32::from_rgb(239, 68, 68),
-                                };
+                                let notch_col = BrandPalette::accent_color(self.accent_color);
                                 for ch in chapters {
                                     let frac = (ch.time / duration).clamp(0.0, 1.0) as f32;
                                     let x = response.rect.min.x + frac * response.rect.width();
@@ -589,7 +581,7 @@ impl MuvrixApp {
                                             Pos2::new(x, response.rect.min.y),
                                             Pos2::new(x, response.rect.max.y),
                                         ],
-                                        Stroke::new(2.5_f32, Color32::from_rgb(245, 158, 11)),
+                                        Stroke::new(2.5_f32, BrandPalette::BOOKMARK),
                                     );
                                     let head = vec![
                                         Pos2::new(x, response.rect.min.y - 4.0),
@@ -599,8 +591,8 @@ impl MuvrixApp {
                                     ];
                                     painter.add(Shape::convex_polygon(
                                         head,
-                                        Color32::from_rgb(245, 158, 11),
-                                        Stroke::new(1.0_f32, Color32::from_rgb(180, 83, 9)),
+                                        BrandPalette::BOOKMARK,
+                                        Stroke::new(1.0_f32, BrandPalette::BOOKMARK_EDGE),
                                     ));
                                 }
                             }
@@ -622,7 +614,7 @@ impl MuvrixApp {
                                     painter.rect_filled(
                                         buf_rect,
                                         1.5_f32,
-                                        Color32::from_rgba_premultiplied(90, 160, 240, 150),
+                                        BrandPalette::with_alpha(BrandPalette::BUFFER_RANGE, 150),
                                     );
                                 }
                             }
@@ -827,7 +819,7 @@ impl MuvrixApp {
                                     .clicked()
                                     {
                                         self.seek_relative(-self.skip_seconds);
-                                        self.push_osd(format!("⏪ {:.0}s", self.skip_seconds));
+                                        self.push_osd(format!("Back {:.0}s", self.skip_seconds));
                                     }
 
                                     ui.add_space(gap);
@@ -860,7 +852,7 @@ impl MuvrixApp {
                                     .clicked()
                                     {
                                         self.seek_relative(self.skip_seconds);
-                                        self.push_osd(format!("⏩ {:.0}s", self.skip_seconds));
+                                        self.push_osd(format!("Forward {:.0}s", self.skip_seconds));
                                     }
 
                                     ui.add_space(gap);
@@ -897,21 +889,13 @@ impl MuvrixApp {
                                 |ui| {
                                     // Overflow: advanced controls (frame stepping, jog,
                                     // sync, sleep timer) live in one anchored popover.
-                                    let more_text = if self.player_more_overflow_open {
-                                        RichText::new("•••")
-                                            .size(13.0)
-                                            .strong()
-                                            .color(BrandPalette::ELECTRIC_LIME)
-                                    } else {
-                                        RichText::new("•••")
-                                            .size(13.0)
-                                            .strong()
-                                            .color(BrandPalette::PRIMARY_TEXT)
-                                    };
-                                    if ui
-                                        .button(more_text)
-                                        .on_hover_text("More playback controls (Alt+M)")
-                                        .clicked()
+                                    if icons::icon_button_sized(
+                                        ui,
+                                        Icon::More,
+                                        Vec2::new(28.0, 26.0),
+                                        "More playback controls (Alt+M)",
+                                    )
+                                    .clicked()
                                     {
                                         self.player_more_overflow_open =
                                             !self.player_more_overflow_open;
@@ -2526,7 +2510,7 @@ impl MuvrixApp {
                 egui::Frame::NONE
                     .fill(BrandPalette::ELEVATED_CARD)
                     .stroke(egui::Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-                    .corner_radius(10.0_f32)
+                    .corner_radius(crate::ui_components::RADIUS_PANEL)
                     .inner_margin(egui::Margin::symmetric(14, 12)),
             )
             .show(ctx, |ui| {

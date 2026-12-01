@@ -5,6 +5,8 @@
 
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Shape, Stroke, StrokeKind, TextStyle, Vec2};
 
+use crate::branding::BrandPalette;
+
 /// Vector icon identifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
@@ -50,6 +52,7 @@ pub enum Icon {
     Screenshot,
     Pin,
     Information,
+    More,
 }
 
 /// Paints a vector icon into the designated bounding rectangle.
@@ -366,6 +369,15 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
             painter.line_segment([at(0.75, 0.25), at(0.25, 0.75)], stroke);
         }
 
+        Icon::More => {
+            // Three centred dots: an overflow affordance, drawn as vectors
+            // rather than rendered as text bullets.
+            let r = (w.min(h) * 0.07).max(1.0);
+            for u in [0.28_f32, 0.5, 0.72] {
+                painter.circle_filled(at(u, 0.5), r, color);
+            }
+        }
+
         Icon::Shuffle => {
             let stroke = Stroke::new(1.5_f32, color);
             painter.line_segment([at(0.18, 0.32), at(0.42, 0.32)], stroke);
@@ -585,26 +597,31 @@ pub fn electric_play_button(
     if ui.is_rect_visible(rect) {
         let (bg_fill, stroke, icon_color) = if response.is_pointer_button_down_on() {
             (
-                Color32::from_rgb(170, 220, 85),
-                Stroke::new(1.0_f32, Color32::from_rgb(150, 200, 70)),
-                Color32::from_rgb(8, 13, 18),
+                BrandPalette::ELECTRIC_LIME_PRESSED,
+                Stroke::new(1.0_f32, BrandPalette::ELECTRIC_LIME_PRESSED),
+                BrandPalette::OBSIDIAN,
             )
         } else if response.hovered() {
             (
-                Color32::from_rgb(215, 255, 130),
-                Stroke::new(1.0_f32, Color32::from_rgb(230, 255, 160)),
-                Color32::from_rgb(8, 13, 18),
+                BrandPalette::ELECTRIC_LIME_HOVER,
+                Stroke::new(1.0_f32, BrandPalette::ELECTRIC_LIME_HOVER),
+                BrandPalette::OBSIDIAN,
             )
         } else {
             (
-                Color32::from_rgb(197, 243, 106),
+                BrandPalette::ELECTRIC_LIME,
                 Stroke::NONE,
-                Color32::from_rgb(8, 13, 18),
+                BrandPalette::OBSIDIAN,
             )
         };
 
-        ui.painter()
-            .rect(rect, 8.0_f32, bg_fill, stroke, StrokeKind::Inside);
+        ui.painter().rect(
+            rect,
+            crate::ui_components::RADIUS_CONTROL,
+            bg_fill,
+            stroke,
+            StrokeKind::Inside,
+        );
 
         let icon_dim = (size.x.min(size.y) * 0.55).clamp(14.0, 22.0);
         let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(icon_dim));
