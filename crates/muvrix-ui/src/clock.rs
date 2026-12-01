@@ -98,10 +98,23 @@ mod tests {
     #[test]
     fn monotonic_and_realtime_are_sampled() {
         let s = ClockSample::now();
-        assert!(s.monotonic_s.is_some(), "monotonic must be available");
         assert!(s.realtime_s.is_some(), "realtime must be available");
-        assert!(s.monotonic_s.unwrap() > 0.0);
         assert!(s.realtime_s.unwrap() > 0.0);
+
+        // Only Linux samples the monotonic/boottime clocks in this build;
+        // other targets intentionally report them as unavailable.
+        #[cfg(target_os = "linux")]
+        {
+            assert!(
+                s.monotonic_s.is_some(),
+                "monotonic must be available on Linux"
+            );
+            assert!(s.monotonic_s.unwrap() > 0.0);
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            assert!(s.monotonic_s.is_none());
+        }
     }
 
     #[test]
@@ -132,9 +145,12 @@ mod tests {
 
     #[test]
     fn clocks_advance() {
-        let a = sample_clock(Monotonic).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        let b = sample_clock(Monotonic).unwrap();
+        // Realtime is available on every supported platform; the monotonic
+        // clock is only implemented for Linux in this build, so use realtime
+        // to keep this test cross-platform.
+        let a = sample_clock(Realtime).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let b = sample_clock(Realtime).unwrap();
         assert!(b > a);
     }
 }
