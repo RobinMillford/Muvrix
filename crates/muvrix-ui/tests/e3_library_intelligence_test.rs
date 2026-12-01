@@ -9,6 +9,13 @@ use muvrix_core::database::{
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Monotonic sequence so parallel tests never derive the same temp path.
+/// `SystemTime` has coarse resolution on Windows (~15 ms), so a pid+timestamp
+/// name can collide between threads that start in the same tick and then share
+/// one SQLite database.
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 struct TestTempDir {
     path: PathBuf,
@@ -16,13 +23,15 @@ struct TestTempDir {
 
 impl TestTempDir {
     fn new() -> Self {
+        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "muvrix_e3_test_{}_{}",
+            "muvrix_e3_test_{}_{}_{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
-                .as_nanos()
+                .as_nanos(),
+            seq
         ));
         std::fs::create_dir_all(&path).unwrap();
         Self { path }
