@@ -196,6 +196,10 @@ fn test_d3_2_bauer_crossfeed_filter_presets_and_deduplication() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "Homebrew libmpv lacks the bs2b audio filter; live application is verified on Linux/Windows"
+)]
 fn test_d3_2_bauer_crossfeed_apply_to_live_mpv_handle() {
     let handle = create_test_handle();
     let mut settings = EqualizerSettings {
@@ -321,6 +325,10 @@ fn test_d3_4_gapless_audio_queue_transitions_and_prefetch() {
 }
 
 #[test]
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "Homebrew libmpv lacks the bs2b audio filter; live application is verified on Linux/Windows"
+)]
 fn test_d3_audio_filter_graph_preservation_and_deduplication() {
     let handle = create_test_handle();
     let mut eq = EqualizerSettings {
