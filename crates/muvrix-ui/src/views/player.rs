@@ -682,7 +682,7 @@ impl MuvrixApp {
                         // -------------------------------------------------------------
                         // Row 2: one horizontal band.
                         //   left third  → queue, mute, volume
-                        //   middle third→ Previous · Rewind · Play/Pause · Forward · Next
+                        //   middle third→ Previous, Rewind, Play/Pause, Forward, Next
                         //   right third → audio, subtitles, speed, Video View,
                         //                 screenshot, more
                         // Three equal thirds put the transport cluster exactly on the
@@ -1195,12 +1195,7 @@ impl MuvrixApp {
                         // Status badge: Ready to Play
                         child_ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new("●")
-                                    .size(10.0)
-                                    .color(BrandPalette::ELECTRIC_LIME),
-                            );
-                            ui.label(
-                                RichText::new("Ready to Play")
+                                RichText::new("Ready to play")
                                     .size(12.0)
                                     .color(BrandPalette::ELECTRIC_LIME),
                             );
@@ -1552,13 +1547,13 @@ impl MuvrixApp {
 
                         let back_tip =
                             format!("Step backward [{}] (,)", self.stepping_preset.label());
-                        if ui.button("◀| Step Back").on_hover_text(back_tip).clicked() {
+                        if ui.button("Step Back").on_hover_text(back_tip).clicked() {
                             let _ = self.controller.step_preset_backward(self.stepping_preset);
                         }
 
                         let fwd_tip =
                             format!("Step forward [{}] (.)", self.stepping_preset.label());
-                        if ui.button("Step Fwd |▶").on_hover_text(fwd_tip).clicked() {
+                        if ui.button("Step Fwd").on_hover_text(fwd_tip).clicked() {
                             let _ = self.controller.step_preset_forward(self.stepping_preset);
                         }
                     });

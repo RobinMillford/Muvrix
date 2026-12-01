@@ -138,7 +138,7 @@ impl MuvrixApp {
 
                                             ui.label(
                                                 RichText::new(format!(
-                                                    "{pos_str} / {dur_str} ({percent}%) · {}",
+                                                    "{pos_str} / {dur_str} ({percent}%), {}",
                                                     format_timestamp_relative(
                                                         entry.last_played_timestamp
                                                     )

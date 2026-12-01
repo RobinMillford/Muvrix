@@ -195,7 +195,7 @@ impl MuvrixApp {
                                 self.refresh_library();
                                 close_dialog = true;
                             }
-                            if ui.button("ℹ View Technical Details").clicked() {
+                            if ui.button("View Technical Details").clicked() {
                                 self.selected_library_item = Some(item_clone.clone());
                                 close_dialog = true;
                             }
@@ -921,7 +921,7 @@ impl MuvrixApp {
                                                         }
 
                                                         if ui
-                                                            .button("ℹ")
+                                                            .button("Details")
                                                             .on_hover_text("View Technical Details")
                                                             .clicked()
                                                         {
@@ -1102,7 +1102,7 @@ impl MuvrixApp {
                                             {
                                                 enqueue_path = Some(item_view.item.canonical_path.clone());
                                             }
-                                            if ui.button("ℹ").on_hover_text("View Details").clicked() {
+                                            if ui.button("Details").on_hover_text("View Details").clicked() {
                                                 select_item = Some(item_view.clone());
                                             }
                                             if ui.button("⋮").on_hover_text("More actions").clicked() {

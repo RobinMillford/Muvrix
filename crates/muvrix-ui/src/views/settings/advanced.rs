@@ -11,7 +11,7 @@ impl MuvrixApp {
             ui.group(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("ℹ")
+                        RichText::new("Details")
                             .color(BrandPalette::ELECTRIC_LIME)
                             .strong(),
                     );

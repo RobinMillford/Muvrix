@@ -230,12 +230,12 @@ impl MuvrixApp {
                     ui.horizontal(|ui| {
                         ui.add_space(ui.available_width() * 0.35);
                         if ui
-                            .button(RichText::new("📂 Load Lyrics File...").strong())
+                            .button(RichText::new("Load Lyrics File...").strong())
                             .clicked()
                         {
                             self.load_lyrics_dialog();
                         }
-                        if ui.button("🔍 Check Embedded").clicked() {
+                        if ui.button("Check Embedded").clicked() {
                             self.reload_lyrics_for_current_media();
                         }
                     });

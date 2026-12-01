@@ -15,7 +15,7 @@ impl MuvrixApp {
         self.editing_smart_collection = None;
         self.smart_collection_name_input = String::new();
         self.smart_collection_desc_input = String::new();
-        self.smart_collection_icon_input = "✨".to_string();
+        self.smart_collection_icon_input = String::new();
         self.smart_collection_rules = vec![SmartRule::Text {
             field: RuleField::Title,
             operator: TextOperator::Contains,
@@ -32,7 +32,7 @@ impl MuvrixApp {
         self.editing_smart_collection = Some(sc.clone());
         self.smart_collection_name_input = sc.name.clone();
         self.smart_collection_desc_input = sc.description.clone();
-        self.smart_collection_icon_input = sc.icon.clone().unwrap_or_else(|| "✨".to_string());
+        self.smart_collection_icon_input = sc.icon.clone().unwrap_or_default();
         self.smart_collection_rules = sc.rules.rules.clone();
         self.smart_collection_combination_mode = sc.combination_mode;
         self.smart_collection_error = None;
@@ -137,7 +137,7 @@ impl MuvrixApp {
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.smart_collection_rules.len() < 20 {
-                            if ui.button("➕ Add Condition").clicked() {
+                            if ui.button("Add Condition").clicked() {
                                 self.smart_collection_rules.push(SmartRule::Text {
                                     field: RuleField::Title,
                                     operator: TextOperator::Contains,
@@ -391,7 +391,7 @@ impl MuvrixApp {
                                             egui::Layout::right_to_left(egui::Align::Center),
                                             |ui| {
                                                 if ui
-                                                    .button("🗑")
+                                                    .button("Remove")
                                                     .on_hover_text("Delete condition")
                                                     .clicked()
                                                 {
@@ -451,7 +451,7 @@ impl MuvrixApp {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(format!(
-                            "⚡ Live Preview: {preview_count} matching item(s) in catalog"
+                            "Live Preview: {preview_count} matching item(s) in catalog"
                         ))
                         .strong()
                         .color(BrandPalette::INFO_BLUE),
@@ -460,7 +460,7 @@ impl MuvrixApp {
 
                 if let Some(ref err) = self.smart_collection_error {
                     ui.label(
-                        RichText::new(format!("⚠ {err}"))
+                        RichText::new(err.clone())
                             .color(BrandPalette::DANGER_RED)
                             .small(),
                     );

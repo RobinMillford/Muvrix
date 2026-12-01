@@ -53,7 +53,7 @@ impl MuvrixApp {
                         .color(BrandPalette::ACCENT_BLUE),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("✖").on_hover_text("Close details").clicked() {
+                    if ui.button("Close").on_hover_text("Close details").clicked() {
                         close_drawer = true;
                     }
                 });
@@ -77,13 +77,13 @@ impl MuvrixApp {
 
                     // Actions
                     ui.horizontal(|ui| {
-                        if ui.button(RichText::new("▶ Play Now").strong()).clicked() {
+                        if ui.button(RichText::new("Play Now").strong()).clicked() {
                             play_path = Some(item_view.item.canonical_path.clone());
                         }
-                        if ui.button("➕ Enqueue").clicked() {
+                        if ui.button("Enqueue").clicked() {
                             enqueue_path = Some(item_view.item.canonical_path.clone());
                         }
-                        if ui.button("💾 Save to Playlist").clicked() {
+                        if ui.button("Save to Playlist").clicked() {
                             persistent_save = Some((
                                 item_view.item.canonical_path.clone(),
                                 item_view
@@ -181,7 +181,7 @@ impl MuvrixApp {
                                     .color(BrandPalette::SECONDARY_TEXT),
                             );
                             if ui
-                                .button("📋")
+                                .button("Copy")
                                 .on_hover_text("Copy path to clipboard")
                                 .clicked()
                             {
@@ -529,14 +529,14 @@ impl MuvrixApp {
                                             egui::Layout::right_to_left(egui::Align::Center),
                                             |ui| {
                                                 if ui
-                                                    .button("✖")
+                                                    .button("Delete")
                                                     .on_hover_text("Delete bookmark")
                                                     .clicked()
                                                 {
                                                     delete_bm_id = Some(bm.id);
                                                 }
                                                 if ui
-                                                    .button("✏")
+                                                    .button("Edit")
                                                     .on_hover_text("Edit label and note")
                                                     .clicked()
                                                 {
@@ -545,7 +545,7 @@ impl MuvrixApp {
                                                     self.editing_bookmark_note =
                                                         bm.note.clone().unwrap_or_default();
                                                 }
-                                                if ui.button("▶ Jump").clicked() {
+                                                if ui.button("Jump").clicked() {
                                                     play_path =
                                                         Some(item_view.item.canonical_path.clone());
                                                     let _ = self.controller.seek(

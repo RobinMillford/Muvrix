@@ -72,7 +72,7 @@ impl MuvrixApp {
         let ids = self.library_selection.ids();
 
         egui::Window::new(format!(
-            "Batch Edit Metadata · {} item(s) selected",
+            "Batch Edit Metadata, {} item(s) selected",
             ids.len()
         ))
         .collapsible(false)
@@ -184,7 +184,7 @@ impl MuvrixApp {
             ui.separator();
 
             ui.label(
-                RichText::new("ℹ Catalog updates are transactional and synchronized with FTS5 search. Media files on disk are never altered.")
+                RichText::new("Catalog updates are transactional and synchronized with FTS5 search. Media files on disk are never altered.")
                     .size(11.0)
                     .color(BrandPalette::SECONDARY_TEXT),
             );

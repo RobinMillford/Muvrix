@@ -46,7 +46,7 @@ impl MuvrixApp {
                 ui.spacing_mut().item_spacing.y = 8.0;
 
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("🔍 Run Integrity Scan").strong()).clicked() {
+                    if ui.button(RichText::new("Run Integrity Scan").strong()).clicked() {
                         match self.db.scan_library_integrity(None) {
                             Ok(progress) => {
                                 self.integrity_scan_progress = Some(progress);
@@ -129,13 +129,13 @@ impl MuvrixApp {
                     if let Some(ref progress) = self.integrity_scan_progress {
                         if progress.missing_count == 0 {
                             ui.label(
-                                RichText::new("✔ No broken or missing files detected in the catalog.")
+                                RichText::new("No broken or missing files detected in the catalog.")
                                     .color(BrandPalette::OK_GREEN)
                                     .italics(),
                             );
                         } else {
                             ui.label(
-                                RichText::new("⚠ Scan detected missing items. Click 'Run Integrity Scan' to refresh.")
+                                RichText::new("Scan detected missing items. Click 'Run Integrity Scan' to refresh.")
                                     .color(BrandPalette::WARN_ORANGE)
                                     .italics(),
                             );
@@ -172,7 +172,7 @@ impl MuvrixApp {
                                 if ui
                                     .selectable_label(
                                         is_selected,
-                                        format!("⚠ {title} — {}", item.item.canonical_path),
+                                        format!("{title} — {}", item.item.canonical_path),
                                     )
                                     .clicked()
                                 {
@@ -306,7 +306,7 @@ impl MuvrixApp {
                         if !preview.suspected_duplicates.is_empty() {
                             ui.label(
                                 RichText::new(format!(
-                                    "⚠ {} suspected duplicate(s) require manual review (unverified or different hashes; skipped from auto-cleanup)",
+                                    "{} suspected duplicate(s) require manual review (unverified or different hashes; skipped from auto-cleanup)",
                                     preview.suspected_duplicates.len()
                                 ))
                                 .color(BrandPalette::WARN_ORANGE)
@@ -315,7 +315,7 @@ impl MuvrixApp {
                             ui.add_space(2.0);
                         }
                         ui.label(
-                            RichText::new("ℹ Safety Guarantee: Catalog cleanup only purges stale SQLite database records. Media files on disk are NEVER touched or removed.")
+                            RichText::new("Safety Guarantee: Catalog cleanup only purges stale SQLite database records. Media files on disk are NEVER touched or removed.")
                                 .color(BrandPalette::SECONDARY_TEXT)
                                 .size(11.0),
                         );
