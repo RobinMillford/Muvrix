@@ -59,7 +59,6 @@ jobs:
             libxkbcommon-dev \
             libx11-dev \
             libvulkan-dev \
-            vulkan-headers \
             libdrm-dev \
             libva-dev \
             libasound2-dev \
@@ -147,14 +146,14 @@ jobs:
             ninja-build \
             pkgconf-pkg-config \
             python3 \
-            ffmpeg-devel \
+            ffmpeg-free-devel \
             libass-devel \
             wayland-devel \
             wayland-protocols-devel \
             libdisplay-info-devel \
             libxkbcommon-devel \
             libX11-devel \
-            libXss-devel \
+            libXScrnSaver-devel \
             vulkan-headers \
             vulkan-loader-devel \
             libdrm-devel \
@@ -272,8 +271,8 @@ jobs:
           # medium-term target is a pinned source build (as for Linux); the
           # immediate guard is the strict 2.6 ABI assertion in the next step,
           # which fails the job if Homebrew ships any other API level.
-          brew install --formula mpv pkg-config
-          echo "PKG_CONFIG_PATH=/opt/homebrew/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
+          brew install --formula mpv pkg-config libarchive
+          echo "PKG_CONFIG_PATH=/opt/homebrew/lib/pkgconfig:/opt/homebrew/opt/libarchive/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
 
       - name: Verify libmpv linkage and record pinned versions
         run: |
@@ -369,12 +368,14 @@ jobs:
           Write-Host "Extracting development archive..."
           7z x $archivePath -o"$destDir" -y | Out-Null
 
-          # Verify required development headers and runtime DLL
+          # Verify required development headers and runtime DLL. The D3D11 FFI
+          # is hand-declared in crates/libmpv-sys/src/render_d3d11.rs (no C
+          # header is #included), and the pinned dev-kit archive does not ship
+          # mpv/render_d3d11.h, so it is not a hard requirement here.
           $requiredFiles = @(
             "$destDir\include\mpv\client.h",
             "$destDir\include\mpv\render.h",
             "$destDir\include\mpv\render_gl.h",
-            "$destDir\include\mpv\render_d3d11.h",
             "$destDir\libmpv-2.dll"
           )
           foreach ($file in $requiredFiles) {
