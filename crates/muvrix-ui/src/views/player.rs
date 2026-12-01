@@ -1121,19 +1121,17 @@ impl MuvrixApp {
                                 attempt,
                                 max_attempts,
                             } => {
-                                format!(
-                                    "⚡ Reconnecting Stream... (Attempt {attempt}/{max_attempts})"
-                                )
+                                format!("Reconnecting stream... (attempt {attempt}/{max_attempts})")
                             }
                             muvrix_player::RecoveryState::Failed(msg) => {
-                                format!("⚠ Stream Failed: {msg}")
+                                format!("Stream failed: {msg}")
                             }
-                            _ => "⚡ Reconnecting Stream...".to_string(),
+                            _ => "Reconnecting stream...".to_string(),
                         }
                     } else if self.controller.is_paused_for_cache() {
-                        "⚡ Buffering Network Stream...".to_string()
+                        "Buffering network stream...".to_string()
                     } else {
-                        "⚡ Reconnecting Stream...".to_string()
+                        "Reconnecting stream...".to_string()
                     };
                     recon_ui.label(
                         RichText::new(badge_text)
