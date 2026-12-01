@@ -21,9 +21,12 @@ impl MpvMetadataExtractor {
         handle.set_option_string("vo", "null")?;
         handle.set_option_string("ao", "null")?;
         handle.set_option_string("idle", "yes")?;
-        handle.set_option_string("video-osd", "no")?;
-        handle.set_option_string("osc", "no")?;
-        handle.set_option_string("load-scripts", "no")?;
+        // Cosmetic options: `osc`/`load-scripts` only exist when libmpv was
+        // built with Lua/JS/cplugins. On minimal (e.g. CI source) builds these
+        // return OPTION_NOT_FOUND, which must not disable headless extraction.
+        let _ = handle.set_option_string("video-osd", "no");
+        let _ = handle.set_option_string("osc", "no");
+        let _ = handle.set_option_string("load-scripts", "no");
         handle.initialize()?;
 
         Ok(Self {

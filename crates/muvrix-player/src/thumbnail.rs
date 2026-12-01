@@ -42,8 +42,10 @@ impl MpvThumbnailExtractor {
         handle.set_option_string("frames", "1").ok()?;
         handle.set_option_string("start", &seek_str).ok()?;
         handle.set_option_string("ao", "null").ok()?;
-        handle.set_option_string("video-osd", "no").ok()?;
-        handle.set_option_string("osc", "no").ok()?;
+        // `osc` only exists in Lua-enabled libmpv builds; never let its
+        // absence abort thumbnail generation.
+        let _ = handle.set_option_string("video-osd", "no");
+        let _ = handle.set_option_string("osc", "no");
 
         handle.initialize().ok()?;
         handle.command(&["loadfile", media_str]).ok()?;
