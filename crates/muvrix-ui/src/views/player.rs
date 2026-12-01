@@ -1894,9 +1894,9 @@ impl MuvrixApp {
         // High contrast Obsidian card
         ui.painter().rect(
             card_rect,
-            10.0_f32,
+            crate::ui_components::RADIUS_PANEL,
             BrandPalette::OBSIDIAN,
-            Stroke::new(1.5_f32, BrandPalette::SLATE_BORDER),
+            Stroke::new(1.0_f32, BrandPalette::SLATE_BORDER),
             StrokeKind::Inside,
         );
 
@@ -1955,7 +1955,7 @@ impl MuvrixApp {
                 let toggle_color = if vis_enabled {
                     BrandPalette::ELECTRIC_LIME
                 } else {
-                    Color32::from_gray(160)
+                    BrandPalette::SECONDARY_TEXT
                 };
 
                 if ui
@@ -1977,15 +1977,13 @@ impl MuvrixApp {
                 egui::Frame::NONE
                     .fill(BrandPalette::SLATE_SURFACE)
                     .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-                    .corner_radius(4.0_f32)
-                    .inner_margin(egui::Margin::symmetric(6, 2))
+                    .corner_radius(crate::ui_components::RADIUS_CONTROL)
+                    .inner_margin(egui::Margin::symmetric(7, 3))
                     .show(ui, |ui| {
                         ui.label(
-                            RichText::new("32-BAND SPECTRUM")
-                                .monospace()
-                                .size(9.5)
-                                .strong()
-                                .color(BrandPalette::ELECTRIC_LIME),
+                            RichText::new("32-band spectrum")
+                                .size(10.0)
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
                     });
             });
@@ -2002,11 +2000,11 @@ impl MuvrixApp {
             let painter = child_ui.painter_at(viz_rect);
 
             // Obsidian Dark Canvas
-            painter.rect_filled(viz_rect, 4.0, Color32::from_rgb(8, 13, 18));
+            painter.rect_filled(viz_rect, 4.0, BrandPalette::OBSIDIAN);
             painter.rect_stroke(
                 viz_rect,
                 4.0,
-                Stroke::new(1.0_f32, Color32::from_rgb(24, 33, 43)),
+                Stroke::new(1.0_f32, BrandPalette::SLATE_SURFACE),
                 StrokeKind::Inside,
             );
 
@@ -2019,9 +2017,18 @@ impl MuvrixApp {
 
             // Draw subtle horizontal grid lines (-12dB, -24dB, -36dB)
             for &(rel_y, stroke_c) in &[
-                (0.25_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 12)),
-                (0.50_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 15)),
-                (0.75_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 12)),
+                (
+                    0.25_f32,
+                    BrandPalette::with_alpha(BrandPalette::PRIMARY_TEXT, 12),
+                ),
+                (
+                    0.50_f32,
+                    BrandPalette::with_alpha(BrandPalette::PRIMARY_TEXT, 15),
+                ),
+                (
+                    0.75_f32,
+                    BrandPalette::with_alpha(BrandPalette::PRIMARY_TEXT, 12),
+                ),
             ] {
                 let y = top + plot_h * rel_y;
                 painter.line_segment(
@@ -2033,7 +2040,7 @@ impl MuvrixApp {
             // Draw baseline line
             painter.line_segment(
                 [egui::pos2(left, bottom), egui::pos2(right, bottom)],
-                Stroke::new(1.0_f32, Color32::from_rgb(45, 58, 70)),
+                Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE),
             );
 
             // Render 32 bars
@@ -2055,7 +2062,7 @@ impl MuvrixApp {
                 painter.rect_filled(
                     inactive_rect,
                     1.5,
-                    Color32::from_rgba_unmultiplied(200, 238, 117, 14),
+                    BrandPalette::with_alpha(BrandPalette::ELECTRIC_LIME, 14),
                 );
 
                 // Active magnitude bar in Electric Lime
@@ -2087,8 +2094,8 @@ impl MuvrixApp {
                     egui::pos2(bar_x, bottom + 11.0),
                     egui::Align2::CENTER_CENTER,
                     label,
-                    egui::FontId::monospace(8.5),
-                    Color32::from_gray(130),
+                    egui::FontId::proportional(9.0),
+                    BrandPalette::SECONDARY_TEXT,
                 );
             }
 
@@ -2113,15 +2120,14 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new(format!("Mode: {norm_label}"))
                         .size(11.0)
-                        .color(Color32::from_gray(160)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                 );
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
-                        RichText::new("60 FPS FFT Telemetry")
-                            .monospace()
+                        RichText::new("60 fps FFT telemetry")
                             .size(10.0)
-                            .color(BrandPalette::ELECTRIC_LIME),
+                            .color(BrandPalette::SECONDARY_TEXT),
                     );
                 });
             });
@@ -2129,13 +2135,13 @@ impl MuvrixApp {
             // Fallback view when visualizer is explicitly disabled
             child_ui.vertical_centered(|ui| {
                 ui.add_space(20.0);
-                icons::icon_label(ui, Icon::AudioTrack, 44.0, Color32::from_gray(100));
+                icons::icon_label(ui, Icon::AudioTrack, 44.0, BrandPalette::SECONDARY_TEXT);
                 ui.add_space(8.0);
                 ui.label(
                     RichText::new("32-Band Spectrum Visualizer is Disabled")
                         .strong()
                         .size(14.0)
-                        .color(BrandPalette::MUTED_TEXT),
+                        .color(BrandPalette::PRIMARY_TEXT),
                 );
                 ui.add_space(4.0);
                 ui.label(
@@ -2143,7 +2149,7 @@ impl MuvrixApp {
                         "Audio decoding and playback active with zero visualization overhead.",
                     )
                     .size(11.5)
-                    .color(Color32::from_gray(130)),
+                    .color(BrandPalette::SECONDARY_TEXT),
                 );
                 ui.add_space(12.0);
                 if icons::primary_icon_button_text(
@@ -2258,7 +2264,6 @@ impl MuvrixApp {
                 if !info.is_empty() && width >= 780.0 {
                     child.label(
                         RichText::new(info)
-                            .monospace()
                             .size(11.0)
                             .color(BrandPalette::MUTED_TEXT),
                     );
