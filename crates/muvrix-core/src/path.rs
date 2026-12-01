@@ -128,11 +128,7 @@ fn is_project_root(path: &Path) -> bool {
     }
 
     // Check for tests/MuvrixTestMedia presence
-    if path.join("tests").join("MuvrixTestMedia").exists() {
-        return true;
-    }
-
-    false
+    path.join("tests").join("MuvrixTestMedia").exists()
 }
 
 /// Resolves an input path string (which may be a URL, an absolute path, a tilde-prefixed path,

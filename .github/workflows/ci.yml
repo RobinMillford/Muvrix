@@ -76,7 +76,7 @@ jobs:
           sudo chown "$USER" /opt/mpv042
           MPV_PREFIX=/opt/mpv042 WORKDIR="$RUNNER_TEMP/engine" ./scripts/ci/build-mpv-0.42.sh "$RUNNER_TEMP/engine"
           echo "PKG_CONFIG_PATH=/opt/mpv042/lib64/pkgconfig:/opt/mpv042/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
-          echo "LD_LIBRARY_PATH=/opt/mpv042/lib64:$LD_LIBRARY_PATH" >> $GITHUB_ENV
+          echo "LD_LIBRARY_PATH=/opt/mpv042/lib:/opt/mpv042/lib64:$LD_LIBRARY_PATH" >> $GITHUB_ENV
 
       - name: Verify pinned engine (API 2.6)
         run: |
@@ -142,6 +142,7 @@ jobs:
           dnf install -y \
             git \
             gcc \
+            gcc-c++ \
             meson \
             ninja-build \
             pkgconf-pkg-config \
@@ -182,7 +183,7 @@ jobs:
         run: |
           MPV_PREFIX=/opt/mpv042 WORKDIR=/tmp/engine ./scripts/ci/build-mpv-0.42.sh /tmp/engine
           echo "PKG_CONFIG_PATH=/opt/mpv042/lib64/pkgconfig:/opt/mpv042/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
-          echo "LD_LIBRARY_PATH=/opt/mpv042/lib64:$LD_LIBRARY_PATH" >> $GITHUB_ENV
+          echo "LD_LIBRARY_PATH=/opt/mpv042/lib:/opt/mpv042/lib64:$LD_LIBRARY_PATH" >> $GITHUB_ENV
 
       - name: Verify pinned engine (API 2.6)
         run: |
