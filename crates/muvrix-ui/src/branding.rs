@@ -46,6 +46,18 @@ impl BrandPalette {
     pub const BOOKMARK: Color32 = Color32::from_rgb(245, 158, 11);
     /// Bookmark pin edge.
     pub const BOOKMARK_EDGE: Color32 = Color32::from_rgb(180, 83, 9);
+    /// Informational accent (sky).
+    pub const INFO_BLUE: Color32 = Color32::from_rgb(125, 211, 252);
+    /// Warning accent (orange).
+    pub const WARN_ORANGE: Color32 = Color32::from_rgb(251, 146, 60);
+    /// Destructive accent (red).
+    pub const DANGER_RED: Color32 = Color32::from_rgb(255, 100, 100);
+    /// Rating/star accent (gold).
+    pub const GOLD: Color32 = Color32::from_rgb(255, 200, 50);
+    /// Amber badge fill.
+    pub const BADGE_AMBER: Color32 = Color32::from_rgb(180, 120, 20);
+    /// Blue badge fill.
+    pub const BADGE_BLUE: Color32 = Color32::from_rgb(30, 110, 190);
 
     /// Maps the user-selectable accent to its palette token, so views carry no
     /// literal accent colours. One accent is the rule; the alternatives exist
