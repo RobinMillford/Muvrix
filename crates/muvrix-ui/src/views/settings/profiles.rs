@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke};
+use eframe::egui::{self, CornerRadius, RichText, Stroke};
 
 use crate::app::MuvrixApp;
 use crate::branding::BrandPalette;
@@ -30,12 +30,12 @@ impl MuvrixApp {
                 let color = if ms <= 50.0 {
                     BrandPalette::ELECTRIC_LIME
                 } else {
-                    Color32::from_rgb(255, 80, 80)
+                    BrandPalette::DANGER_RED
                 };
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(format!(
-                            "⚡ Active Profile Switch Latency: {:.2} ms (Budget: < 50.00 ms)",
+                            "Active profile switch latency: {:.2} ms (budget: < 50.00 ms)",
                             ms
                         ))
                         .strong()
@@ -54,7 +54,7 @@ impl MuvrixApp {
 
             if let Some((ref msg, is_err)) = self.profile_status_msg {
                 let col = if is_err {
-                    Color32::from_rgb(255, 80, 80)
+                    BrandPalette::DANGER_RED
                 } else {
                     BrandPalette::ELECTRIC_LIME
                 };
@@ -80,7 +80,7 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new("New Playback Profile")
                         .strong()
-                        .color(Color32::from_rgb(95, 185, 255)),
+                        .color(BrandPalette::ACCENT_BLUE),
                 );
                 ui.label(
                     "Captures current runtime volume, audio EQ, subtitle style, and shader presets into a reusable profile.",
@@ -158,7 +158,7 @@ impl MuvrixApp {
 
                         if is_active {
                             ui.label(
-                                RichText::new("● ACTIVE PROFILE")
+                                RichText::new("Active profile")
                                     .strong()
                                     .size(11.0)
                                     .color(BrandPalette::ELECTRIC_LIME),
@@ -176,16 +176,16 @@ impl MuvrixApp {
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let is_default = profile.name.eq_ignore_ascii_case("default");
-                            if !is_default && !is_active && ui.button("🗑 Delete").clicked() {
+                            if !is_default && !is_active && ui.button("Delete").clicked() {
                                 let _ = self.delete_profile(profile.id);
                             }
 
-                            if ui.button("💾 Overwrite with Current State").clicked() {
+                            if ui.button("Overwrite with current state").clicked() {
                                 let _ = self.update_profile_from_state(profile.id);
                             }
 
                             if !is_active
-                                && ui_components::primary_button(ui, "⚡ Activate", None).clicked()
+                                && ui_components::primary_button(ui, "Activate", None).clicked()
                             {
                                 let _ = self.switch_profile(profile.id);
                             }
@@ -199,13 +199,12 @@ impl MuvrixApp {
                         .spacing([24.0, 4.0])
                         .show(ui, |ui| {
                             ui.label(
-                                RichText::new("🔊 Master Volume:")
-                                    .color(BrandPalette::SECONDARY_TEXT),
+                                RichText::new("Master volume:").color(BrandPalette::SECONDARY_TEXT),
                             );
                             ui.label(RichText::new(format!("{:.0}%", profile.volume)).strong());
 
                             ui.label(
-                                RichText::new("🎛 Equalizer Preset:")
+                                RichText::new("Equalizer preset:")
                                     .color(BrandPalette::SECONDARY_TEXT),
                             );
                             ui.label(RichText::new(&profile.equalizer_preset).strong());
@@ -220,7 +219,7 @@ impl MuvrixApp {
                             );
 
                             ui.label(
-                                RichText::new("📝 Subtitle Style:")
+                                RichText::new("Subtitle style:")
                                     .color(BrandPalette::SECONDARY_TEXT),
                             );
                             ui.label(
@@ -234,13 +233,12 @@ impl MuvrixApp {
                             ui.end_row();
 
                             ui.label(
-                                RichText::new("🎨 Video Shader:")
-                                    .color(BrandPalette::SECONDARY_TEXT),
+                                RichText::new("Video shader:").color(BrandPalette::SECONDARY_TEXT),
                             );
                             ui.label(RichText::new(&profile.shader_preset).strong());
 
                             ui.label(
-                                RichText::new("🎚 Loudness Normalization:")
+                                RichText::new("Loudness normalization:")
                                     .color(BrandPalette::SECONDARY_TEXT),
                             );
                             let loud_str = profile

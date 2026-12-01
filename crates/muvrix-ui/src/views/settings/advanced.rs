@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 
 use crate::app::{MuvrixApp, SleepTimer};
 use crate::branding::BrandPalette;
@@ -44,13 +44,13 @@ impl MuvrixApp {
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
                             if ui
-                                .button(RichText::new("📤 Export Settings to XML...").strong())
+                                .button(RichText::new("Export settings to XML...").strong())
                                 .clicked()
                             {
                                 self.export_settings_to_xml();
                             }
                             if ui
-                                .button(RichText::new("📥 Import Settings from XML...").strong())
+                                .button(RichText::new("Import settings from XML...").strong())
                                 .clicked()
                             {
                                 self.import_settings_from_xml();
@@ -74,7 +74,7 @@ impl MuvrixApp {
                 RichText::new(format!("Location: {}", config_dir.display()))
                     .monospace()
                     .size(11.5)
-                    .color(Color32::from_gray(180)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -145,7 +145,7 @@ impl MuvrixApp {
             }
             ui.add_space(4.0);
             if ui
-                .button(RichText::new("📄 Dump Diagnostic System Report...").strong())
+                .button(RichText::new("Dump diagnostic system report...").strong())
                 .clicked()
             {
                 self.dump_diagnostic_logs();
@@ -281,14 +281,14 @@ impl MuvrixApp {
                     );
                     if self.media_session.is_some() {
                         ui.label(
-                            RichText::new("● Active (org.mpris.MediaPlayer2.muvrix)")
+                            RichText::new("Active (org.mpris.MediaPlayer2.muvrix)")
                                 .color(BrandPalette::ELECTRIC_LIME)
                                 .size(12.0)
                                 .strong(),
                         );
                     } else {
                         ui.label(
-                            RichText::new("○ Inactive / Standalone")
+                            RichText::new("Inactive / standalone")
                                 .color(BrandPalette::MUTED_TEXT)
                                 .size(12.0),
                         );
@@ -330,7 +330,7 @@ impl MuvrixApp {
                     };
                     ui.label(
                         RichText::new(format!("Title: '{title_text}' | Artist: '{artist_text}'"))
-                            .color(Color32::from_gray(190))
+                            .color(BrandPalette::PRIMARY_TEXT)
                             .size(11.5),
                     );
                     ui.end_row();
@@ -343,15 +343,15 @@ impl MuvrixApp {
                     let backend_label = self.sleep_inhibitor.active_backend().label();
                     if self.sleep_inhibitor.is_inhibited() {
                         ui.label(
-                            RichText::new(format!("● Active ({backend_label})"))
+                            RichText::new(format!("Active ({backend_label})"))
                                 .color(BrandPalette::ELECTRIC_LIME)
                                 .size(12.0)
                                 .strong(),
                         );
                     } else {
                         ui.label(
-                            RichText::new(format!("○ Standby ({backend_label})"))
-                                .color(Color32::from_gray(160))
+                            RichText::new(format!("Standby ({backend_label})"))
+                                .color(BrandPalette::SECONDARY_TEXT)
                                 .size(12.0),
                         );
                     }
@@ -364,7 +364,7 @@ impl MuvrixApp {
                     );
                     ui.label(
                         RichText::new("GNOME, KDE Plasma, XFCE, Sway, Hyprland, Waybar")
-                            .color(Color32::from_gray(170))
+                            .color(BrandPalette::SECONDARY_TEXT)
                             .size(11.5),
                     );
                     ui.end_row();

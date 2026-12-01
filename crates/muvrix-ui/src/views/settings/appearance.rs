@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke};
+use eframe::egui::{self, CornerRadius, RichText, Stroke};
 use muvrix_player::{AccentColor, ThemeMode};
 
 use crate::app::MuvrixApp;
@@ -13,12 +13,12 @@ impl MuvrixApp {
                 RichText::new("Theme & Accent")
                     .strong()
                     .size(14.0)
-                    .color(Color32::from_rgb(95, 185, 255)),
+                    .color(BrandPalette::ACCENT_BLUE),
             );
             ui.label(
                 RichText::new("Persisted in settings.json and applied immediately.")
                     .size(11.5)
-                    .color(Color32::from_gray(150)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
             ui.add_space(6.0);
             ui.horizontal(|ui| {
@@ -161,7 +161,7 @@ impl MuvrixApp {
             ui.columns(2, |columns| {
                 // Left Column: Color Pickers
                 columns[0].vertical(|ui| {
-                    ui.label(RichText::new("🎨 Palette Tokens").strong().color(Color32::from_rgb(95, 185, 255)));
+                    ui.label(RichText::new("Palette tokens").strong().color(BrandPalette::ACCENT_BLUE));
 
                     egui::Grid::new("theme_color_tokens_grid")
                         .spacing([16.0, 6.0])
@@ -206,7 +206,7 @@ impl MuvrixApp {
 
                 // Right Column: Live Swatch & Component Preview Box
                 columns[1].vertical(|ui| {
-                    ui.label(RichText::new("👁 Live UI Component Preview").strong().color(Color32::from_rgb(95, 185, 255)));
+                    ui.label(RichText::new("Live UI component preview").strong().color(BrandPalette::ACCENT_BLUE));
 
                     let preview_bg = self.custom_theme.bg_color();
                     let preview_surf = self.custom_theme.surface_color();
@@ -250,7 +250,7 @@ impl MuvrixApp {
                                     });
                                     ui.horizontal(|ui| {
                                         ui.label(
-                                            RichText::new("● Engine Synchronized")
+                                            RichText::new("Engine synchronized")
                                                 .size(10.5)
                                                 .color(preview_accent),
                                         );
@@ -272,7 +272,7 @@ impl MuvrixApp {
                                     .inner_margin(egui::Margin::symmetric(10, 4))
                                     .show(ui, |ui| {
                                         ui.label(
-                                            RichText::new("▶ Play Track")
+                                            RichText::new("Play track")
                                                 .strong()
                                                 .color(preview_bg),
                                         );
@@ -285,7 +285,7 @@ impl MuvrixApp {
                                     .inner_margin(egui::Margin::symmetric(8, 4))
                                     .show(ui, |ui| {
                                         ui.label(
-                                            RichText::new("🎛 Equalizer")
+                                            RichText::new("Equalizer")
                                                 .color(preview_text),
                                         );
                                     });
@@ -298,14 +298,14 @@ impl MuvrixApp {
 
             // Action Buttons
             ui.horizontal(|ui| {
-                if ui_components::primary_button(ui, "⚡ Apply Theme to UI Visuals", None).clicked() {
+                if ui_components::primary_button(ui, "Apply theme to UI visuals", None).clicked() {
                     self.custom_theme.apply_to_context(ui.ctx());
                     self.custom_theme_json = self.custom_theme.to_json().unwrap_or_default();
                     let _ = self.custom_theme.save_to_disk();
                     self.theme_status_msg = Some(("Theme applied to runtime UI Visuals and saved".to_string(), false));
                 }
 
-                if ui.button("📋 Export JSON to Clipboard").clicked() {
+                if ui.button("Export JSON to clipboard").clicked() {
                     let json = self.custom_theme.to_json().unwrap_or_default();
                     self.custom_theme_json = json.clone();
                     ui.ctx().copy_text(json);
@@ -315,7 +315,7 @@ impl MuvrixApp {
 
             if let Some((ref msg, is_err)) = self.theme_status_msg {
                 let col = if is_err {
-                    Color32::from_rgb(255, 80, 80)
+                    BrandPalette::DANGER_RED
                 } else {
                     BrandPalette::ELECTRIC_LIME
                 };
@@ -363,14 +363,14 @@ impl MuvrixApp {
                 RichText::new("Window & Desktop Frame")
                     .strong()
                     .size(14.0)
-                    .color(Color32::from_rgb(95, 185, 255)),
+                    .color(BrandPalette::ACCENT_BLUE),
             );
             ui.label(
                 RichText::new(
                     "Configure native window borders, frameless presentation, and compact mini-player behavior.",
                 )
                 .size(11.5)
-                .color(Color32::from_gray(150)),
+                .color(BrandPalette::SECONDARY_TEXT),
             );
             ui.add_space(6.0);
             ui.horizontal(|ui| {

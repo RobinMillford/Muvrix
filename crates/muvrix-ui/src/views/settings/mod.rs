@@ -58,7 +58,7 @@ impl MuvrixApp {
                             .hint_text("Search settings…")
                             .desired_width(220.0),
                     );
-                    if !self.settings_search.is_empty() && ui.button("✕").clicked() {
+                    if !self.settings_search.is_empty() && ui.button("Remove").clicked() {
                         self.settings_search.clear();
                     }
                 });
