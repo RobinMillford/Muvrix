@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use muvrix_core::network::{
     redact_credentials_from_url, JellyfinProvider, NetworkConnection, NetworkProvider, NfsProvider,
     NfsVersion, PlexProvider, SftpProvider, SmbProvider, WebDavProvider,
@@ -87,7 +87,7 @@ impl MuvrixApp {
                                         ui.separator();
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new("Path:").color(BrandPalette::SECONDARY_TEXT));
-                                            ui.label(RichText::new(&self.browsing_path).monospace().color(Color32::WHITE));
+                                            ui.label(RichText::new(&self.browsing_path).monospace().color(BrandPalette::PRIMARY_TEXT));
 
                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                                 if ui.button("Refresh").clicked() {
@@ -791,7 +791,7 @@ impl MuvrixApp {
                     ui.label(RichText::new("Cached Duration:").color(BrandPalette::SECONDARY_TEXT));
                     ui.label(
                         RichText::new(format!("{:.1} s ahead of playhead", cache_duration))
-                            .color(Color32::WHITE),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
                     ui.end_row();
 
@@ -833,7 +833,7 @@ impl MuvrixApp {
                         ui.label(
                             RichText::new(format_file_size(telemetry.bytes_read()))
                                 .monospace()
-                                .color(Color32::WHITE),
+                                .color(BrandPalette::PRIMARY_TEXT),
                         );
                         ui.end_row();
 
@@ -844,7 +844,7 @@ impl MuvrixApp {
                                 .color(if telemetry.reconnect_attempts() > 0 {
                                     BrandPalette::GOLD
                                 } else {
-                                    Color32::WHITE
+                                    BrandPalette::PRIMARY_TEXT
                                 }),
                         );
                         ui.end_row();
@@ -883,7 +883,7 @@ impl MuvrixApp {
                             ui.label(
                                 RichText::new(format!("{}", pool_telemetry.active_connections))
                                     .monospace()
-                                    .color(Color32::WHITE),
+                                    .color(BrandPalette::PRIMARY_TEXT),
                             );
                             ui.end_row();
 
@@ -899,7 +899,7 @@ impl MuvrixApp {
                             ui.label(
                                 RichText::new(format!("{}", pool_telemetry.recycled_count))
                                     .monospace()
-                                    .color(Color32::WHITE),
+                                    .color(BrandPalette::PRIMARY_TEXT),
                             );
                             ui.end_row();
 

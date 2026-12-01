@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use muvrix_core::lyrics::LyricSource;
 use muvrix_player::SeekMode;
 
@@ -86,7 +86,7 @@ impl MuvrixApp {
                 let album = lrc.album.as_deref().unwrap_or("");
 
                 ui.vertical_centered(|ui| {
-                    ui.label(RichText::new(title).strong().size(18.0).color(Color32::WHITE));
+                    ui.label(RichText::new(title).strong().size(18.0).color(BrandPalette::PRIMARY_TEXT));
                     let mut sub = String::new();
                     if !artist.is_empty() {
                         sub.push_str(artist);

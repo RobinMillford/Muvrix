@@ -1063,7 +1063,7 @@ impl MuvrixApp {
                         RichText::new(format!("Resume from {time_str}?"))
                             .strong()
                             .size(12.5)
-                            .color(Color32::WHITE),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
 
                     banner_ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, Vec2};
+use eframe::egui::{self, Rect, RichText, Sense, Stroke, Vec2};
 
 use crate::app::MuvrixApp;
 use crate::branding::BrandPalette;
@@ -728,11 +728,7 @@ impl MuvrixApp {
                                         .unwrap_or(&item.filename);
                                     let title = item.title.as_deref().unwrap_or(filename);
 
-                                    let title_color = if is_active {
-                                        Color32::WHITE
-                                    } else {
-                                        BrandPalette::PRIMARY_TEXT
-                                    };
+                                    let title_color = BrandPalette::PRIMARY_TEXT;
 
                                     let title_btn = ui.link(
                                         RichText::new(title)
@@ -1035,11 +1031,7 @@ impl MuvrixApp {
                                                     .and_then(|n| n.to_str())
                                                     .unwrap_or(&item.filename);
 
-                                                let text_color = if is_active {
-                                                    Color32::WHITE
-                                                } else {
-                                                    BrandPalette::PRIMARY_TEXT
-                                                };
+                                                let text_color = BrandPalette::PRIMARY_TEXT;
 
                                                 let btn = ui.link(
                                                     RichText::new(filename)

@@ -720,7 +720,7 @@ impl MuvrixApp {
                                                             egui::pos2(0.0, 0.0),
                                                             egui::pos2(1.0, 1.0),
                                                         ),
-                                                        Color32::WHITE,
+                                                        BrandPalette::PRIMARY_TEXT,
                                                     );
                                                     rendered_texture = true;
                                                 }
@@ -780,7 +780,7 @@ impl MuvrixApp {
                                                         egui::Align2::CENTER_CENTER,
                                                         dur_text,
                                                         egui::FontId::monospace(10.0),
-                                                        Color32::WHITE,
+                                                        BrandPalette::PRIMARY_TEXT,
                                                     );
                                                 }
 
@@ -801,7 +801,7 @@ impl MuvrixApp {
                                                         egui::Align2::CENTER_CENTER,
                                                         "4K",
                                                         egui::FontId::proportional(9.0),
-                                                        Color32::WHITE,
+                                                        BrandPalette::PRIMARY_TEXT,
                                                     );
                                                 } else if meta.width >= 1900 {
                                                     let res_pos =
@@ -820,7 +820,7 @@ impl MuvrixApp {
                                                         egui::Align2::CENTER_CENTER,
                                                         "1080p",
                                                         egui::FontId::proportional(9.0),
-                                                        Color32::WHITE,
+                                                        BrandPalette::PRIMARY_TEXT,
                                                     );
                                                 }
                                             }
