@@ -3,6 +3,7 @@ use muvrix_core::lyrics::LyricSource;
 use muvrix_player::SeekMode;
 
 use crate::app::{format_timestamp, MuvrixApp};
+use crate::branding::BrandPalette;
 use crate::icons::{self, Icon};
 
 impl MuvrixApp {
@@ -12,31 +13,31 @@ impl MuvrixApp {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                icons::icon_label(ui, Icon::Lyrics, 20.0, Color32::from_rgb(56, 189, 248));
+                icons::icon_label(ui, Icon::Lyrics, 20.0, BrandPalette::ACCENT_BLUE);
                 ui.label(
                     RichText::new("Lyrics Studio")
                         .strong()
                         .size(17.0)
-                        .color(Color32::from_rgb(56, 189, 248)),
+                        .color(BrandPalette::ACCENT_BLUE),
                 );
 
                 if let Some(ref lrc) = self.lyrics {
                     ui.add_space(8.0);
                     let (badge_text, badge_color) = match lrc.source {
                         LyricSource::ExternalSynced => {
-                            ("External LRC (Synchronized)", Color32::from_rgb(56, 189, 248))
+                            ("External LRC (Synchronized)", BrandPalette::ACCENT_BLUE)
                         }
                         LyricSource::EmbeddedSynced => (
                             "Embedded Lyrics (Synchronized)",
-                            Color32::from_rgb(52, 211, 153),
+                            BrandPalette::OK_GREEN,
                         ),
                         LyricSource::ExternalUnsynced => (
                             "External Text (Unsynchronized)",
-                            Color32::from_rgb(251, 146, 60),
+                            BrandPalette::WARN_ORANGE,
                         ),
                         LyricSource::EmbeddedUnsynced => (
                             "Embedded Lyrics (Unsynchronized)",
-                            Color32::from_rgb(168, 85, 247),
+                            BrandPalette::VIOLET,
                         ),
                     };
 
@@ -97,7 +98,7 @@ impl MuvrixApp {
                         sub.push_str(album);
                     }
                     if !sub.is_empty() {
-                        ui.label(RichText::new(sub).size(13.0).color(Color32::from_gray(180)));
+                        ui.label(RichText::new(sub).size(13.0).color(BrandPalette::SECONDARY_TEXT));
                     }
                 });
 
@@ -118,9 +119,9 @@ impl MuvrixApp {
                                     let time_label = format_timestamp(time_sec);
 
                                     let (font_size, color, strong) = if is_active {
-                                        (19.0, Color32::from_rgb(56, 189, 248), true)
+                                        (19.0, BrandPalette::ACCENT_BLUE, true)
                                     } else {
-                                        (14.5, Color32::from_rgb(148, 163, 184), false)
+                                        (14.5, BrandPalette::SECONDARY_TEXT, false)
                                     };
 
                                     ui.horizontal(|ui| {
@@ -129,7 +130,7 @@ impl MuvrixApp {
                                             RichText::new(format!("[{}]", time_label))
                                                 .monospace()
                                                 .size(11.0)
-                                                .color(Color32::from_gray(110)),
+                                                .color(BrandPalette::SECONDARY_TEXT),
                                         );
 
                                         if is_active && !line.words.is_empty() {
@@ -138,11 +139,11 @@ impl MuvrixApp {
                                             for (w_idx, word) in line.words.iter().enumerate() {
                                                 let (w_color, w_strong) =
                                                     if Some(w_idx) == active_word_idx {
-                                                        (Color32::from_rgb(251, 191, 36), true)
+                                                        (BrandPalette::GOLD, true)
                                                     } else if active_word_idx.is_some_and(|cur| w_idx < cur) {
-                                                        (Color32::from_rgb(224, 242, 254), true)
+                                                        (BrandPalette::PRIMARY_TEXT, true)
                                                     } else {
-                                                        (Color32::from_rgb(148, 163, 184), false)
+                                                        (BrandPalette::SECONDARY_TEXT, false)
                                                     };
 
                                                 let mut w_text = RichText::new(&word.text)
@@ -198,7 +199,7 @@ impl MuvrixApp {
                                         ui.label(
                                             RichText::new(&line.text)
                                                 .size(15.5)
-                                                .color(Color32::from_rgb(226, 232, 240)),
+                                                .color(BrandPalette::PRIMARY_TEXT),
                                         );
                                         ui.add_space(3.0);
                                     }
@@ -209,13 +210,13 @@ impl MuvrixApp {
             } else {
                 ui.vertical_centered(|ui| {
                     ui.add_space(60.0);
-                    icons::icon_label(ui, Icon::Lyrics, 48.0, Color32::from_gray(120));
+                    icons::icon_label(ui, Icon::Lyrics, 48.0, BrandPalette::SECONDARY_TEXT);
                     ui.add_space(12.0);
                     ui.label(
                         RichText::new("No Lyrics Loaded")
                             .strong()
                             .size(16.0)
-                            .color(Color32::from_gray(200)),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
                     ui.add_space(6.0);
                     ui.label(
@@ -223,7 +224,7 @@ impl MuvrixApp {
                             "Muvrix automatically extracts lyrics from embedded container tags (ID3v2 USLT, Vorbis comments, MP4 ©lyr)\nas well as adjacent .lrc and .txt sidecar files.",
                         )
                         .size(13.0)
-                        .color(Color32::from_gray(150)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                     );
                     ui.add_space(16.0);
                     ui.horizontal(|ui| {

@@ -1,6 +1,7 @@
 //! Smart Collections UI: navigation bar, rule builder modal, and live count preview.
 
-use eframe::egui::{self, Color32, RichText};
+use crate::branding::BrandPalette;
+use eframe::egui::{self, RichText};
 use muvrix_core::database::{
     LibraryOperator, NumericOperator, RuleCombinationMode, RuleDefinition, RuleField,
     SmartCollection, SmartRule, TextOperator,
@@ -147,7 +148,7 @@ impl MuvrixApp {
                         } else {
                             ui.label(
                                 RichText::new("Max rules reached")
-                                    .color(Color32::from_rgb(251, 146, 60))
+                                    .color(BrandPalette::WARN_ORANGE)
                                     .small(),
                             );
                         }
@@ -453,14 +454,14 @@ impl MuvrixApp {
                             "⚡ Live Preview: {preview_count} matching item(s) in catalog"
                         ))
                         .strong()
-                        .color(Color32::from_rgb(125, 211, 252)),
+                        .color(BrandPalette::INFO_BLUE),
                     );
                 });
 
                 if let Some(ref err) = self.smart_collection_error {
                     ui.label(
                         RichText::new(format!("⚠ {err}"))
-                            .color(Color32::from_rgb(239, 68, 68))
+                            .color(BrandPalette::DANGER_RED)
                             .small(),
                     );
                 }

@@ -1,7 +1,8 @@
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use muvrix_player::PlaybackState;
 
 use crate::app::{format_timestamp, MuvrixApp};
+use crate::branding::BrandPalette;
 use crate::icons::{self, Icon};
 use crate::views::AppView;
 
@@ -67,7 +68,7 @@ impl MuvrixApp {
                     ui.label(
                         RichText::new(&file_label)
                             .strong()
-                            .color(Color32::from_gray(230)),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
 
                     let progress_str = format!(
@@ -79,7 +80,7 @@ impl MuvrixApp {
                         RichText::new(progress_str)
                             .monospace()
                             .size(11.5)
-                            .color(Color32::from_gray(160)),
+                            .color(BrandPalette::SECONDARY_TEXT),
                     );
 
                     // Mini Progress Bar
@@ -93,7 +94,7 @@ impl MuvrixApp {
                     let pbar = egui::ProgressBar::new(progress)
                         .desired_width(120.0)
                         .desired_height(6.0)
-                        .fill(Color32::from_rgb(60, 140, 240));
+                        .fill(BrandPalette::ACCENT_BLUE);
                     ui.add(pbar);
 
                     // Return to Video Viewport button

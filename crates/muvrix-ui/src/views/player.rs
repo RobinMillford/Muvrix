@@ -31,12 +31,12 @@ impl MuvrixApp {
                             ui,
                             Icon::Diagnostics,
                             14.0,
-                            Color32::from_rgb(255, 180, 50),
+                            BrandPalette::GOLD,
                         );
                         ui.label(
                             RichText::new("Developer Diagnostics")
                                 .strong()
-                                .color(Color32::from_rgb(255, 180, 50)),
+                                .color(BrandPalette::GOLD),
                         );
                         ui.separator();
                         ui.label(
@@ -45,7 +45,7 @@ impl MuvrixApp {
                                 self.gl_version, self.gpu_renderer, self.gpu_vendor
                             ))
                             .monospace()
-                            .color(Color32::from_gray(160)),
+                            .color(BrandPalette::SECONDARY_TEXT),
                         );
 
                         // Observed (never requested) decode + presentation state.
@@ -60,7 +60,7 @@ impl MuvrixApp {
                                 self.native_display_kind.unwrap_or("none")
                             ))
                             .monospace()
-                            .color(Color32::from_rgb(120, 200, 255)),
+                            .color(BrandPalette::ACCENT_BLUE),
                         );
 
                         let watchdog_status = self.controller.video().watchdog_status();
@@ -76,7 +76,7 @@ impl MuvrixApp {
                                         reason.describe()
                                     ))
                                     .monospace()
-                                    .color(Color32::from_rgb(255, 120, 100)),
+                                    .color(BrandPalette::DANGER_RED),
                                 );
                             }
                             muvrix_player::WatchdogStatus::StallWarning {
@@ -88,7 +88,7 @@ impl MuvrixApp {
                                         "Watchdog: Stall Warning ({elapsed_secs:.1}s, {drop_count} drops)"
                                     ))
                                     .monospace()
-                                    .color(Color32::from_rgb(255, 200, 50)),
+                                    .color(BrandPalette::GOLD),
                                 );
                             }
                             muvrix_player::WatchdogStatus::Exhausted {
@@ -100,7 +100,7 @@ impl MuvrixApp {
                                         "Watchdog Exhausted: {active_mode} ({reason})"
                                     ))
                                     .monospace()
-                                    .color(Color32::from_rgb(255, 80, 80)),
+                                    .color(BrandPalette::DANGER_RED),
                                 );
                             }
                             _ => {}
@@ -116,7 +116,7 @@ impl MuvrixApp {
                                         hdr.hdr_presented
                                     ))
                                     .monospace()
-                                    .color(Color32::from_rgb(255, 200, 120)),
+                                    .color(BrandPalette::GOLD),
                                 );
                             }
                         }
@@ -134,7 +134,7 @@ impl MuvrixApp {
                                 self.fps_measured, self.frame_time_ms, source_fps, drops
                             ))
                             .monospace()
-                            .color(Color32::from_rgb(0, 255, 128)),
+                            .color(BrandPalette::OK_GREEN),
                         );
 
                         ui.separator();
@@ -1041,8 +1041,8 @@ impl MuvrixApp {
                     ui.painter().rect(
                         banner_rect,
                         6.0_f32,
-                        Color32::from_rgba_premultiplied(18, 24, 38, 235),
-                        Stroke::new(1.0_f32, Color32::from_rgb(60, 140, 240)),
+                        BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 235),
+                        Stroke::new(1.0_f32, BrandPalette::ACCENT_BLUE),
                         StrokeKind::Inside,
                     );
 
@@ -1056,7 +1056,7 @@ impl MuvrixApp {
                         &mut banner_ui,
                         Icon::History,
                         16.0,
-                        Color32::from_rgb(85, 180, 255),
+                        BrandPalette::ACCENT_BLUE,
                     );
                     banner_ui.add_space(4.0);
                     banner_ui.label(
@@ -1078,7 +1078,7 @@ impl MuvrixApp {
                             .button(
                                 RichText::new("Resume")
                                     .strong()
-                                    .color(Color32::from_rgb(90, 190, 255)),
+                                    .color(BrandPalette::ACCENT_BLUE),
                             )
                             .clicked()
                         {
@@ -1100,7 +1100,7 @@ impl MuvrixApp {
                         recon_rect,
                         6.0_f32,
                         Color32::from_rgba_premultiplied(35, 20, 10, 240),
-                        Stroke::new(1.5_f32, Color32::from_rgb(250, 160, 20)),
+                        Stroke::new(1.5_f32, BrandPalette::WARN_ORANGE),
                         StrokeKind::Inside,
                     );
                     let mut recon_ui = ui.new_child(
@@ -1112,7 +1112,7 @@ impl MuvrixApp {
                         &mut recon_ui,
                         Icon::Warning,
                         16.0,
-                        Color32::from_rgb(250, 160, 20),
+                        BrandPalette::WARN_ORANGE,
                     );
                     recon_ui.add_space(6.0);
                     let badge_text = if let Some(telemetry) = self.controller.stream_telemetry() {
@@ -1137,7 +1137,7 @@ impl MuvrixApp {
                         RichText::new(badge_text)
                             .strong()
                             .size(12.0)
-                            .color(Color32::from_rgb(255, 215, 80)),
+                            .color(BrandPalette::GOLD),
                     );
                 }
 
@@ -1157,8 +1157,8 @@ impl MuvrixApp {
                             (BrandPalette::OBSIDIAN, BrandPalette::SLATE_BORDER)
                         } else {
                             (
-                                Color32::from_rgba_premultiplied(22, 25, 34, 235),
-                                Color32::from_rgb(55, 68, 92),
+                                BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 235),
+                                BrandPalette::BORDER_SLATE,
                             )
                         };
                         ui.painter().rect(
@@ -1285,7 +1285,7 @@ impl MuvrixApp {
                                             RichText::new(*fmt)
                                                 .size(10.0)
                                                 .monospace()
-                                                .color(Color32::from_gray(180)),
+                                                .color(BrandPalette::SECONDARY_TEXT),
                                         );
                                     });
                             }
@@ -1295,8 +1295,8 @@ impl MuvrixApp {
 
                         // Keyboard Shortcuts Cheatsheet Card
                         egui::Frame::NONE
-                            .fill(Color32::from_rgba_unmultiplied(12, 14, 20, 180))
-                            .stroke(egui::Stroke::new(1.0_f32, Color32::from_gray(45)))
+                            .fill(BrandPalette::with_alpha(BrandPalette::OBSIDIAN, 180))
+                            .stroke(egui::Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
                             .corner_radius(6.0_f32)
                             .inner_margin(egui::Margin::symmetric(10, 6))
                             .show(&mut child_ui, |ui| {
@@ -1334,8 +1334,8 @@ impl MuvrixApp {
                         ui.painter().rect(
                             card_rect,
                             6.0_f32,
-                            Color32::from_rgba_premultiplied(18, 20, 28, 225),
-                            Stroke::new(1.0_f32, Color32::from_rgb(60, 68, 85)),
+                            BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 225),
+                            Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE),
                             egui::StrokeKind::Inside,
                         );
                         let mut child_ui = ui.new_child(
@@ -1354,7 +1354,7 @@ impl MuvrixApp {
                             })
                             .strong()
                             .size(15.0)
-                            .color(Color32::from_rgb(255, 205, 60)),
+                            .color(BrandPalette::GOLD),
                         );
                         child_ui.add_space(6.0);
                         let file_hint = self
@@ -1370,7 +1370,7 @@ impl MuvrixApp {
                         child_ui.label(
                             RichText::new(file_hint)
                                 .size(12.0)
-                                .color(Color32::from_gray(200)),
+                                .color(BrandPalette::PRIMARY_TEXT),
                         );
                     }
                     PlaybackState::Error(err) => {
@@ -1381,7 +1381,7 @@ impl MuvrixApp {
                             card_rect,
                             8.0_f32,
                             Color32::from_rgba_premultiplied(35, 15, 15, 240),
-                            Stroke::new(1.5_f32, Color32::from_rgb(220, 60, 60)),
+                            Stroke::new(1.5_f32, BrandPalette::DANGER_RED),
                             egui::StrokeKind::Inside,
                         );
 
@@ -1392,25 +1392,16 @@ impl MuvrixApp {
                         );
                         child_ui.add_space(4.0);
                         child_ui.horizontal(|ui| {
-                            icons::icon_label(
-                                ui,
-                                Icon::Warning,
-                                18.0,
-                                Color32::from_rgb(255, 80, 80),
-                            );
+                            icons::icon_label(ui, Icon::Warning, 18.0, BrandPalette::DANGER_RED);
                             ui.label(
                                 RichText::new("Playback Error")
                                     .strong()
                                     .size(16.0)
-                                    .color(Color32::from_rgb(255, 80, 80)),
+                                    .color(BrandPalette::DANGER_RED),
                             );
                         });
                         child_ui.add_space(8.0);
-                        child_ui.label(
-                            RichText::new(err)
-                                .size(12.0)
-                                .color(Color32::from_rgb(240, 190, 190)),
-                        );
+                        child_ui.label(RichText::new(err).size(12.0).color(BrandPalette::PINK));
                         child_ui.add_space(14.0);
                         child_ui.horizontal(|ui| {
                             if ui
@@ -1431,8 +1422,8 @@ impl MuvrixApp {
                         ui.painter().rect(
                             card_rect,
                             8.0_f32,
-                            Color32::from_rgba_premultiplied(20, 22, 30, 230),
-                            Stroke::new(1.0_f32, Color32::from_rgb(55, 65, 85)),
+                            BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 230),
+                            Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE),
                             egui::StrokeKind::Inside,
                         );
                         let mut child_ui = ui.new_child(
@@ -1445,7 +1436,7 @@ impl MuvrixApp {
                             RichText::new("Playback Finished")
                                 .strong()
                                 .size(15.0)
-                                .color(Color32::from_gray(230)),
+                                .color(BrandPalette::PRIMARY_TEXT),
                         );
                         child_ui.add_space(12.0);
                         child_ui.horizontal(|ui| {
@@ -1680,12 +1671,12 @@ impl MuvrixApp {
                             ui,
                             Icon::Sliders,
                             14.0,
-                            Color32::from_rgb(120, 200, 255),
+                            BrandPalette::ACCENT_BLUE,
                         );
                         ui.label(
                             RichText::new("A/V & Subtitle Sync Adjustments")
                                 .strong()
-                                .color(Color32::from_rgb(120, 200, 255)),
+                                .color(BrandPalette::ACCENT_BLUE),
                         );
                     });
                     ui.add_space(4.0);
@@ -1759,11 +1750,11 @@ impl MuvrixApp {
 
                     // Section 3: Sleep Timer
                     ui.horizontal(|ui| {
-                        icons::icon_label(ui, Icon::History, 14.0, Color32::from_rgb(250, 180, 80));
+                        icons::icon_label(ui, Icon::History, 14.0, BrandPalette::GOLD);
                         ui.label(
                             RichText::new("Sleep Timer")
                                 .strong()
-                                .color(Color32::from_rgb(250, 180, 80)),
+                                .color(BrandPalette::GOLD),
                         );
                     });
                     ui.add_space(4.0);
@@ -1803,7 +1794,7 @@ impl MuvrixApp {
                                 ))
                                 .monospace()
                                 .size(11.5)
-                                .color(Color32::from_rgb(125, 211, 252)),
+                                .color(BrandPalette::INFO_BLUE),
                             );
                         }
                     });
@@ -3034,7 +3025,7 @@ impl MuvrixApp {
                         .color(if healthy {
                             BrandPalette::ELECTRIC_LIME
                         } else {
-                            Color32::from_rgb(250, 180, 80)
+                            BrandPalette::GOLD
                         }),
                 );
                 ui.add_space(4.0);

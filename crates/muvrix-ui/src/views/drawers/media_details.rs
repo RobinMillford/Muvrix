@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use muvrix_player::SeekMode;
 
 use crate::app::{format_timestamp, MuvrixApp};
@@ -50,7 +50,7 @@ impl MuvrixApp {
                     RichText::new("Media Details")
                         .strong()
                         .size(15.0)
-                        .color(Color32::from_rgb(85, 175, 255)),
+                        .color(BrandPalette::ACCENT_BLUE),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("✖").on_hover_text("Close details").clicked() {
@@ -413,21 +413,21 @@ impl MuvrixApp {
                         RichText::new("Tags")
                             .strong()
                             .size(12.5)
-                            .color(Color32::from_gray(210)),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
                     if item_view.tags.is_empty() {
                         ui.label(
                             RichText::new("No tags attached")
                                 .italics()
                                 .size(11.0)
-                                .color(Color32::from_gray(140)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
                     } else {
                         ui.horizontal_wrapped(|ui| {
                             for tag in &item_view.tags {
                                 ui.label(
                                     RichText::new(format!("#{}", tag))
-                                        .color(Color32::from_rgb(100, 180, 255))
+                                        .color(BrandPalette::ACCENT_BLUE)
                                         .size(11.5),
                                 );
                             }
@@ -443,7 +443,7 @@ impl MuvrixApp {
                         RichText::new("Saved Bookmarks")
                             .strong()
                             .size(12.5)
-                            .color(Color32::from_gray(210)),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
                     let bookmarks = self
                         .db
@@ -454,7 +454,7 @@ impl MuvrixApp {
                             RichText::new("No bookmarks saved for this media item.")
                                 .italics()
                                 .size(11.0)
-                                .color(Color32::from_gray(140)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
                     } else {
                         for bm in &bookmarks {
@@ -465,7 +465,7 @@ impl MuvrixApp {
                                             RichText::new("Edit Bookmark")
                                                 .strong()
                                                 .size(11.5)
-                                                .color(Color32::from_rgb(245, 158, 11)),
+                                                .color(BrandPalette::BOOKMARK),
                                         );
                                         ui.horizontal(|ui| {
                                             ui.label("Label:");
@@ -515,13 +515,13 @@ impl MuvrixApp {
                                                 RichText::new(time_str)
                                                     .monospace()
                                                     .size(11.0)
-                                                    .color(Color32::from_rgb(245, 158, 11)),
+                                                    .color(BrandPalette::BOOKMARK),
                                             );
                                             if let Some(ref note) = bm.note {
                                                 ui.label(
                                                     RichText::new(note)
                                                         .size(10.5)
-                                                        .color(Color32::from_gray(160)),
+                                                        .color(BrandPalette::SECONDARY_TEXT),
                                                 );
                                             }
                                         });

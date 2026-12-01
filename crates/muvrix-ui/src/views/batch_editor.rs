@@ -1,6 +1,7 @@
 //! Batch Metadata Editor UI: multi-select inspection, mixed-value detection, and selective updating.
 
-use eframe::egui::{self, Color32, RichText};
+use crate::branding::BrandPalette;
+use eframe::egui::{self, RichText};
 use muvrix_core::database::{
     BatchMetadataRequest, FieldAction, FieldMixedState, SelectedMetadataSummary,
 };
@@ -86,7 +87,7 @@ impl MuvrixApp {
                     "Edit common metadata tags across selected items. Fields with mixed values are protected by default and will only be changed if you explicitly choose 'Set Value' or 'Clear'.",
                 )
                 .size(12.0)
-                .color(Color32::from_gray(180)),
+                .color(BrandPalette::SECONDARY_TEXT),
             );
 
             ui.separator();
@@ -185,11 +186,11 @@ impl MuvrixApp {
             ui.label(
                 RichText::new("ℹ Catalog updates are transactional and synchronized with FTS5 search. Media files on disk are never altered.")
                     .size(11.0)
-                    .color(Color32::from_gray(140)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
 
             if let Some(ref status) = self.batch_edit_status {
-                ui.label(RichText::new(status).color(Color32::from_rgb(239, 68, 68)).small());
+                ui.label(RichText::new(status).color(BrandPalette::DANGER_RED).small());
             }
 
             ui.add_space(6.0);
@@ -199,9 +200,9 @@ impl MuvrixApp {
                     RichText::new(format!("Apply Changes to {} Item(s)", ids.len()))
                         .strong()
                         .color(if ids.is_empty() {
-                            Color32::from_gray(120)
+                            BrandPalette::SECONDARY_TEXT
                         } else {
-                            Color32::from_rgb(125, 211, 252)
+                            BrandPalette::INFO_BLUE
                         }),
                 );
                 if ui.add_enabled(!ids.is_empty(), apply_btn).clicked() {
@@ -299,21 +300,21 @@ fn render_field_row<T: std::fmt::Display>(
             ui.label(
                 RichText::new("Mixed Values")
                     .small()
-                    .color(Color32::from_rgb(251, 146, 60)),
+                    .color(BrandPalette::WARN_ORANGE),
             );
         }
         FieldMixedState::Uniform(Some(_)) => {
             ui.label(
                 RichText::new("Uniform")
                     .small()
-                    .color(Color32::from_rgb(74, 222, 128)),
+                    .color(BrandPalette::OK_GREEN),
             );
         }
         FieldMixedState::Uniform(None) => {
             ui.label(
                 RichText::new("Empty")
                     .small()
-                    .color(Color32::from_gray(130)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
         }
     }

@@ -1,6 +1,7 @@
 //! Integrity Scanner & Catalog Cleanup UI: missing file discovery, candidate relinking, and safe database pruning.
 
-use eframe::egui::{self, Color32, RichText};
+use crate::branding::BrandPalette;
+use eframe::egui::{self, RichText};
 use muvrix_core::database::find_relink_candidates;
 use std::path::PathBuf;
 
@@ -95,13 +96,13 @@ impl MuvrixApp {
                             ui.separator();
                             ui.label(
                                 RichText::new(format!("Available: {}", progress.available_count))
-                                    .color(Color32::from_rgb(74, 222, 128))
+                                    .color(BrandPalette::OK_GREEN)
                                     .strong(),
                             );
                             ui.separator();
                             ui.label(
                                 RichText::new(format!("Missing: {}", progress.missing_count))
-                                    .color(Color32::from_rgb(239, 68, 68))
+                                    .color(BrandPalette::DANGER_RED)
                                     .strong(),
                             );
                             ui.separator();
@@ -110,7 +111,7 @@ impl MuvrixApp {
                                     "Network Shares: {}",
                                     progress.network_unavailable_count
                                 ))
-                                .color(Color32::from_rgb(125, 211, 252))
+                                .color(BrandPalette::INFO_BLUE)
                                 .strong(),
                             );
                         });
@@ -129,20 +130,20 @@ impl MuvrixApp {
                         if progress.missing_count == 0 {
                             ui.label(
                                 RichText::new("✔ No broken or missing files detected in the catalog.")
-                                    .color(Color32::from_rgb(74, 222, 128))
+                                    .color(BrandPalette::OK_GREEN)
                                     .italics(),
                             );
                         } else {
                             ui.label(
                                 RichText::new("⚠ Scan detected missing items. Click 'Run Integrity Scan' to refresh.")
-                                    .color(Color32::from_rgb(251, 146, 60))
+                                    .color(BrandPalette::WARN_ORANGE)
                                     .italics(),
                             );
                         }
                     } else {
                         ui.label(
                             RichText::new("Run an integrity scan to verify media file availability across storage volumes.")
-                                .color(Color32::from_gray(180))
+                                .color(BrandPalette::SECONDARY_TEXT)
                                 .italics(),
                         );
                     }
@@ -228,9 +229,9 @@ impl MuvrixApp {
                                     ui.horizontal(|ui| {
                                         let conf_pct = (cand.confidence * 100.0).round() as u32;
                                         let conf_color = if conf_pct >= 85 {
-                                            Color32::from_rgb(74, 222, 128)
+                                            BrandPalette::OK_GREEN
                                         } else {
-                                            Color32::from_rgb(251, 146, 60)
+                                            BrandPalette::WARN_ORANGE
                                         };
                                         ui.label(
                                             RichText::new(format!("[{conf_pct}% Match]"))
@@ -308,14 +309,14 @@ impl MuvrixApp {
                                     "⚠ {} suspected duplicate(s) require manual review (unverified or different hashes; skipped from auto-cleanup)",
                                     preview.suspected_duplicates.len()
                                 ))
-                                .color(Color32::from_rgb(251, 146, 60))
+                                .color(BrandPalette::WARN_ORANGE)
                                 .small(),
                             );
                             ui.add_space(2.0);
                         }
                         ui.label(
                             RichText::new("ℹ Safety Guarantee: Catalog cleanup only purges stale SQLite database records. Media files on disk are NEVER touched or removed.")
-                                .color(Color32::from_gray(160))
+                                .color(BrandPalette::SECONDARY_TEXT)
                                 .size(11.0),
                         );
 
@@ -328,7 +329,7 @@ impl MuvrixApp {
                                             "Confirm purging {} stale database records?",
                                             preview.total_cleanup_candidates()
                                         ))
-                                        .color(Color32::from_rgb(251, 146, 60))
+                                        .color(BrandPalette::WARN_ORANGE)
                                         .strong(),
                                     );
                                     if ui
@@ -364,7 +365,7 @@ impl MuvrixApp {
                                         "Execute Safe Cleanup ({} records)",
                                         preview.total_cleanup_candidates()
                                     ))
-                                    .color(Color32::from_rgb(251, 146, 60)),
+                                    .color(BrandPalette::WARN_ORANGE),
                                 )
                                 .clicked()
                             {
@@ -373,7 +374,7 @@ impl MuvrixApp {
                         } else {
                             ui.label(
                                 RichText::new("Catalog is completely clean. No stale records found.")
-                                    .color(Color32::from_rgb(74, 222, 128))
+                                    .color(BrandPalette::OK_GREEN)
                                     .italics(),
                             );
                         }
@@ -384,7 +385,7 @@ impl MuvrixApp {
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new(msg)
-                            .color(Color32::from_rgb(125, 211, 252))
+                            .color(BrandPalette::INFO_BLUE)
                             .small(),
                     );
                 }
