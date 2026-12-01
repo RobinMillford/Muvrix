@@ -442,7 +442,15 @@ fn resolve_entry(source: &str, entry: &str) -> M3uResult<String> {
         return join_url(source, entry);
     }
     let parent = Path::new(source).parent().unwrap_or_else(|| Path::new("."));
-    Ok(parent.join(entry).to_string_lossy().to_string())
+    let joined = parent.join(entry).to_string_lossy().into_owned();
+    // M3U is a cross-platform format whose entries use `/` separators.
+    // `Path::join` emits the native separator (`\` on Windows); normalise it so
+    // a playlist parses to the same string on every platform.
+    Ok(if cfg!(windows) {
+        joined.replace('\\', "/")
+    } else {
+        joined
+    })
 }
 
 fn is_absolute_url(value: &str) -> bool {
@@ -502,8 +510,9 @@ mod tests {
         assert_eq!(entries[0].title.as_deref(), Some("Evening News"));
         assert_eq!(entries[0].logo.as_deref(), Some("logo.png"));
         assert_eq!(entries[0].group.as_deref(), Some("News"));
+        // Entries must use `/` regardless of the host OS separator.
         assert_eq!(
-            entries[0].path,
+            entries[0].path.replace('\\', "/"),
             "/media/playlists/news/evening.mp4".to_string()
         );
         assert_eq!(entries[1].duration_ms, 42_500);

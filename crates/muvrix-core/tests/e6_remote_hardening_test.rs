@@ -12,6 +12,38 @@ use muvrix_core::network::{
     NetworkProvider, NfsProvider, NfsUrl, NfsVersion, PlexProvider, PoolConfig,
 };
 
+/// Reads a complete HTTP/1.x request head from `stream`. A single `read` can
+/// return only part of the request when the OS delivers it in several TCP
+/// segments (observed on macOS runners), which made the mock servers reply 404
+/// because the path was not in the first chunk. Reads until the terminating
+/// blank line, forcing blocking mode with a timeout so the accept loop cannot
+/// hang.
+fn read_http_request(stream: &mut std::net::TcpStream) -> Vec<u8> {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+    let mut data = Vec::new();
+    let mut buf = [0u8; 2048];
+    loop {
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                data.extend_from_slice(&buf[..n]);
+                if data.windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            Err(ref e)
+                if e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.kind() == std::io::ErrorKind::TimedOut =>
+            {
+                break;
+            }
+            Err(_) => break,
+        }
+    }
+    data
+}
+
 #[test]
 fn test_nfs_share_url_parsing_and_stream_construction() {
     // 1. Standard NFSv4 export URL
@@ -350,9 +382,9 @@ fn test_mock_jellyfin_http_real_server_integration() {
         listener.set_nonblocking(true).expect("set nonblocking");
         while is_running_clone.load(Ordering::SeqCst) {
             if let Ok((mut stream, _)) = listener.accept() {
-                let mut buf = [0u8; 2048];
-                if let Ok(n) = stream.read(&mut buf) {
-                    let req_str = String::from_utf8_lossy(&buf[..n]);
+                let data = read_http_request(&mut stream);
+                if !data.is_empty() {
+                    let req_str = String::from_utf8_lossy(&data);
                     let (status_line, body) = if req_str.contains("BAD_TOKEN") {
                         ("HTTP/1.1 401 Unauthorized", r#"{"error":"Unauthorized"}"#)
                     } else if req_str.contains("/System/Info/Public") {
@@ -435,9 +467,9 @@ fn test_mock_plex_http_real_server_integration() {
         listener.set_nonblocking(true).expect("set nonblocking");
         while is_running_clone.load(Ordering::SeqCst) {
             if let Ok((mut stream, _)) = listener.accept() {
-                let mut buf = [0u8; 2048];
-                if let Ok(n) = stream.read(&mut buf) {
-                    let req_str = String::from_utf8_lossy(&buf[..n]);
+                let data = read_http_request(&mut stream);
+                if !data.is_empty() {
+                    let req_str = String::from_utf8_lossy(&data);
                     let (status_line, body) = if req_str.contains("INVALID_PLEX_TOKEN") {
                         ("HTTP/1.1 401 Unauthorized", r#"{"error":"Unauthorized"}"#)
                     } else if req_str.contains("/identity") {
@@ -584,12 +616,9 @@ fn test_emby_server_compatibility() {
         listener.set_nonblocking(true).expect("set nonblocking");
         while server_running.load(Ordering::SeqCst) {
             if let Ok((mut stream, _)) = listener.accept() {
-                stream
-                    .set_read_timeout(Some(Duration::from_millis(500)))
-                    .unwrap();
-                let mut buf = [0u8; 4096];
-                if let Ok(n) = stream.read(&mut buf) {
-                    let req_str = String::from_utf8_lossy(&buf[..n]);
+                let data = read_http_request(&mut stream);
+                if !data.is_empty() {
+                    let req_str = String::from_utf8_lossy(&data);
 
                     // Verify Emby header presence
                     let has_valid_token = req_str.contains("X-Emby-Token: VALID_EMBY_TOKEN");
