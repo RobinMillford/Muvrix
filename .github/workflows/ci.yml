@@ -9,6 +9,11 @@ on:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  # Force OS keyring bypass in CI. On macOS runners, Security.framework calls
+  # can block indefinitely waiting for a keychain unlock prompt that no one
+  # can answer in a headless environment, hanging every test that stores
+  # credentials. The in-memory vault remains fully functional.
+  MUVRIX_DISABLE_KEYRING: "1"
 
 jobs:
   # =========================================================================
@@ -60,6 +65,10 @@ jobs:
             libasound2-dev \
             libx11-xcb-dev \
             libgl1-mesa-dev \
+            libdbus-1-dev \
+            libssl-dev \
+            libssh2-1-dev \
+            zlib1g-dev \
             python3
 
       - name: Build pinned libmpv 0.42.0 from upstream tag
@@ -154,7 +163,11 @@ jobs:
             rust \
             cargo \
             clippy \
-            rustfmt
+            rustfmt \
+            dbus-devel \
+            openssl-devel \
+            libssh2-devel \
+            zlib-devel
 
       - name: Checkout repository
         uses: actions/checkout@v4
