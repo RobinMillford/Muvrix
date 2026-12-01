@@ -58,6 +58,8 @@ impl BrandPalette {
     pub const BADGE_AMBER: Color32 = Color32::from_rgb(180, 120, 20);
     /// Blue badge fill.
     pub const BADGE_BLUE: Color32 = Color32::from_rgb(30, 110, 190);
+    /// Success / available accent (green).
+    pub const OK_GREEN: Color32 = Color32::from_rgb(140, 230, 120);
 
     /// Maps the user-selectable accent to its palette token, so views carry no
     /// literal accent colours. One accent is the rule; the alternatives exist
