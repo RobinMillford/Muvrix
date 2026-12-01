@@ -208,7 +208,7 @@ impl MuvrixApp {
                                 );
                                 let v_codec = meta.video_codec.as_deref().unwrap_or("H.264 / AVC");
                                 ui.label(
-                                    RichText::new(v_codec.to_uppercase())
+                                    RichText::new(v_codec)
                                         .strong()
                                         .color(BrandPalette::PRIMARY_TEXT),
                                 );
@@ -304,7 +304,7 @@ impl MuvrixApp {
                                 );
                                 let a_codec = meta.audio_codec.as_deref().unwrap_or("AAC");
                                 ui.label(
-                                    RichText::new(a_codec.to_uppercase())
+                                    RichText::new(a_codec)
                                         .strong()
                                         .color(BrandPalette::PRIMARY_TEXT),
                                 );
