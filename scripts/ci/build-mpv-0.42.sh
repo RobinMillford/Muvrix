@@ -64,14 +64,20 @@ fi
 echo "Verified libplacebo HEAD: ${RESOLVED_PL}"
 
 echo "Building libplacebo ${LIBPLACEBO_TAG}..."
-meson setup "${WORKDIR}/libplacebo/build" --prefix="${MPV_PREFIX}" --buildtype=release
+meson setup "${WORKDIR}/libplacebo/build" "${WORKDIR}/libplacebo" \
+    --prefix="${MPV_PREFIX}" --libdir=lib --buildtype=release
 ninja -C "${WORKDIR}/libplacebo/build"
 ninja -C "${WORKDIR}/libplacebo/build" install
 
 export PKG_CONFIG_PATH="${MPV_PREFIX}/lib64/pkgconfig:${MPV_PREFIX}/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 
 echo "Building mpv ${MPV_TAG} (libmpv only, cplayer disabled)..."
-meson setup "${WORKDIR}/mpv/build" --prefix="${MPV_PREFIX}" --buildtype=release -Dcplayer=false
+# Pass the source directory explicitly: a previous `cd` into the libplacebo
+# checkout would otherwise make meson treat libplacebo as the source tree
+# (and reject mpv's `cplayer` option). `--libdir=lib` keeps the install layout
+# identical on every distro instead of using a multiarch libdir.
+meson setup "${WORKDIR}/mpv/build" "${WORKDIR}/mpv" \
+    --prefix="${MPV_PREFIX}" --libdir=lib --buildtype=release -Dcplayer=false
 ninja -C "${WORKDIR}/mpv/build"
 ninja -C "${WORKDIR}/mpv/build" install
 
