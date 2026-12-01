@@ -1,12 +1,18 @@
 //! SQLite Embedded Media Library database manager and access layer.
 
+pub mod batch_editor;
+pub mod integrity;
 pub mod migrations;
 pub mod models;
 pub mod repository;
+pub mod smart_collections;
 
+pub use batch_editor::*;
+pub use integrity::*;
 pub use migrations::LATEST_SCHEMA_VERSION;
 pub use models::*;
 pub use repository::Repository;
+pub use smart_collections::*;
 
 use rusqlite::{Connection, Transaction};
 use std::path::Path;
@@ -183,6 +189,36 @@ impl DatabaseManager {
         Repository::get_media_items_by_root(&conn, root_id).map_err(DatabaseError::Sqlite)
     }
 
+    /// Returns the next batch of items awaiting metadata/thumbnail enrichment.
+    pub fn pending_media_items(&self, limit: usize) -> DbResult<Vec<MediaItem>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::pending_media_items(&conn, limit).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn pending_media_items_after(
+        &self,
+        after_id: i64,
+        limit: usize,
+    ) -> DbResult<Vec<MediaItem>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::pending_media_items_after(&conn, after_id, limit).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn count_pending_media_items(&self) -> DbResult<u64> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::count_pending_media_items(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn set_watched(&self, media_id: i64, watched: bool) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::set_watched(&conn, media_id, watched).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn is_watched(&self, media_id: i64) -> DbResult<bool> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::is_watched(&conn, media_id).map_err(DatabaseError::Sqlite)
+    }
+
     pub fn update_availability(&self, id: i64, state: AvailabilityState) -> DbResult<()> {
         let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
         Repository::update_availability(&conn, id, state).map_err(DatabaseError::Sqlite)
@@ -275,6 +311,65 @@ impl DatabaseManager {
         Repository::get_collection_media_ids(&conn, collection_id).map_err(DatabaseError::Sqlite)
     }
 
+    pub fn create_playlist(&self, name: &str) -> DbResult<i64> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::create_playlist(&conn, name).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn rename_playlist(&self, id: i64, name: &str) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::rename_playlist(&conn, id, name).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn delete_playlist(&self, id: i64) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::delete_playlist(&conn, id).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn list_playlists(&self) -> DbResult<Vec<Playlist>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::list_playlists(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn add_playlist_entry(
+        &self,
+        playlist_id: i64,
+        path: &str,
+        title: Option<&str>,
+        duration_ms: u64,
+    ) -> DbResult<i64> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::add_playlist_entry(&conn, playlist_id, path, title, duration_ms)
+            .map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn list_playlist_entries(&self, playlist_id: i64) -> DbResult<Vec<PlaylistEntry>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::list_playlist_entries(&conn, playlist_id).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn remove_playlist_entry(&self, playlist_id: i64, entry_id: i64) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::remove_playlist_entry(&conn, playlist_id, entry_id)
+            .map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn reorder_playlist_entry(
+        &self,
+        playlist_id: i64,
+        entry_id: i64,
+        new_position: usize,
+    ) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::reorder_playlist_entry(&conn, playlist_id, entry_id, new_position)
+            .map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn clear_playlist(&self, playlist_id: i64) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::clear_playlist(&conn, playlist_id).map_err(DatabaseError::Sqlite)
+    }
+
     pub fn add_tag_to_media(&self, media_id: i64, tag_name: &str) -> DbResult<()> {
         let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
         Repository::add_tag_to_media(&conn, media_id, tag_name).map_err(DatabaseError::Sqlite)
@@ -308,6 +403,18 @@ impl DatabaseManager {
     pub fn delete_connection(&self, id: i64) -> DbResult<()> {
         let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
         Repository::delete_connection(&conn, id).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn find_connection_by_endpoint(
+        &self,
+        protocol: &str,
+        host: &str,
+        port: u16,
+        remote_path: &str,
+    ) -> DbResult<Option<NetworkConnection>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::find_connection_by_endpoint(&conn, protocol, host, port, remote_path)
+            .map_err(DatabaseError::Sqlite)
     }
 
     pub fn query_library(
@@ -404,5 +511,158 @@ impl DatabaseManager {
     pub fn list_ssh_host_trust(&self) -> DbResult<Vec<SshHostTrustRecord>> {
         let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
         Repository::list_ssh_host_trust(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn save_active_queue(&self, items: &[ActiveQueueEntry]) -> DbResult<()> {
+        let mut conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::save_active_queue(&mut conn, items).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn load_active_queue(&self) -> DbResult<Vec<ActiveQueueEntry>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::load_active_queue(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn clear_active_queue(&self) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::clear_active_queue(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase E3: Library Intelligence, Smart Collections, Batch & Integrity
+    // -------------------------------------------------------------------------
+
+    pub fn create_smart_collection(&self, sc: &SmartCollection) -> DbResult<i64> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::create_smart_collection(&conn, sc).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn get_smart_collection_by_id(&self, id: i64) -> DbResult<Option<SmartCollection>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::get_smart_collection_by_id(&conn, id).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn get_smart_collection_by_name(&self, name: &str) -> DbResult<Option<SmartCollection>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::get_smart_collection_by_name(&conn, name).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn update_smart_collection(&self, sc: &SmartCollection) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::update_smart_collection(&conn, sc).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn delete_smart_collection(&self, id: i64) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::delete_smart_collection(&conn, id).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn list_smart_collections(&self) -> DbResult<Vec<SmartCollection>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::list_smart_collections(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn count_smart_collection_items(&self, sc: &SmartCollection) -> DbResult<u64> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::count_smart_collection_items(&conn, sc).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn query_smart_collection_items(
+        &self,
+        sc: &SmartCollection,
+        pagination: Pagination,
+    ) -> DbResult<(Vec<LibraryItemView>, u64)> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::query_smart_collection_items(&conn, sc, pagination)
+            .map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn batch_update_metadata(
+        &self,
+        media_ids: &[i64],
+        request: &BatchMetadataRequest,
+    ) -> DbResult<BatchUpdateResult> {
+        let mut conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::batch_update_metadata(&mut conn, media_ids, request)
+            .map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn scan_library_integrity(
+        &self,
+        cancel_flag: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    ) -> DbResult<IntegrityScanProgress> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::scan_library_integrity(&conn, cancel_flag).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn relink_media_item(
+        &self,
+        media_id: i64,
+        replacement_path: &std::path::Path,
+    ) -> std::result::Result<MediaItem, String> {
+        let conn = self
+            .conn
+            .lock()
+            .map_err(|_| "Database lock poisoned".to_string())?;
+        Repository::relink_media_item(&conn, media_id, replacement_path)
+    }
+
+    pub fn generate_cleanup_preview(&self) -> DbResult<CleanupPreview> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::generate_cleanup_preview(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn get_unavailable_media_items(&self) -> DbResult<Vec<LibraryItemView>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::get_unavailable_media_items(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn execute_catalog_cleanup(&self, preview: &CleanupPreview) -> DbResult<usize> {
+        let mut conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::execute_catalog_cleanup(&mut conn, preview).map_err(DatabaseError::Sqlite)
+    }
+
+    // -------------------------------------------------------------------------
+    // User Playback Profiles (Phase E7)
+    // -------------------------------------------------------------------------
+
+    pub fn insert_profile(&self, profile: &PlaybackProfile) -> DbResult<i64> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::insert_profile(&conn, profile).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn get_profile_by_id(&self, id: i64) -> DbResult<Option<PlaybackProfile>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::get_profile_by_id(&conn, id).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn get_profile_by_name(&self, name: &str) -> DbResult<Option<PlaybackProfile>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::get_profile_by_name(&conn, name).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn get_active_profile(&self) -> DbResult<Option<PlaybackProfile>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::get_active_profile(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn list_profiles(&self) -> DbResult<Vec<PlaybackProfile>> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::list_profiles(&conn).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn set_active_profile(&self, id: i64) -> DbResult<()> {
+        let mut conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::set_active_profile(&mut conn, id).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn update_profile(&self, profile: &PlaybackProfile) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::update_profile(&conn, profile).map_err(DatabaseError::Sqlite)
+    }
+
+    pub fn delete_profile(&self, id: i64) -> DbResult<bool> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::delete_profile(&conn, id).map_err(DatabaseError::Sqlite)
     }
 }

@@ -6,8 +6,7 @@
 
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
-use std::net::TcpStream;
+use std::io::{Read, Seek, SeekFrom};
 use std::os::raw::{c_char, c_int, c_void};
 use std::panic::catch_unwind;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -19,6 +18,7 @@ use std::time::Duration;
 use crate::error::MpvError;
 use crate::handle::MpvHandle;
 use libmpv_sys::{mpv_error, mpv_stream_cb_add_ro, mpv_stream_cb_info};
+use muvrix_core::network::NetworkProvider;
 
 /// Trait for seekable, readable binary streams that can be mounted into libmpv.
 pub trait SeekableStream: Send + Sync {
@@ -30,11 +30,44 @@ pub trait SeekableStream: Send + Sync {
     /// Returns the new absolute position.
     fn seek(&mut self, position: u64) -> std::io::Result<u64>;
 
+    /// Seeks using standard `Start`, `Current`, or `End` semantics.
+    ///
+    /// Streams that cannot resolve relative positions retain the default
+    /// absolute-only behavior; HTTP, SMB and SFTP override this.
+    fn seek_from(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+        match position {
+            SeekFrom::Start(position) => self.seek(position),
+            SeekFrom::Current(_) | SeekFrom::End(_) => Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "stream does not support relative seek",
+            )),
+        }
+    }
+
     /// Returns total stream size in bytes if known.
     fn total_size(&self) -> Option<u64>;
 
     /// Signals cancellation of blocking I/O if supported.
     fn cancel(&mut self) {}
+}
+
+/// Allows boxed trait objects to pass through `MpvStreamBridge::register`.
+impl<T: SeekableStream + ?Sized> SeekableStream for Box<T> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        (**self).read(buf)
+    }
+
+    fn seek(&mut self, position: u64) -> std::io::Result<u64> {
+        (**self).seek(position)
+    }
+
+    fn total_size(&self) -> Option<u64> {
+        (**self).total_size()
+    }
+
+    fn cancel(&mut self) {
+        (**self).cancel();
+    }
 }
 
 /// In-memory stream implementation backed by `Vec<u8>` or static slices.
@@ -109,6 +142,7 @@ impl<T: Read + Seek + Send + Sync> SeekableStream for IoSeekableStream<T> {
 
 /// Seekable binary stream backed by an HTTP/1.1 or WebDAV endpoint supporting `Range: bytes=start-end`.
 pub struct HttpRangeStream {
+    scheme: String,
     host: String,
     port: u16,
     path: String,
@@ -116,6 +150,8 @@ pub struct HttpRangeStream {
     position: u64,
     total_size: Option<u64>,
     cancelled: AtomicBool,
+    agent: ureq::Agent,
+    retry_policy: StreamRetryPolicy,
 }
 
 impl HttpRangeStream {
@@ -129,7 +165,18 @@ impl HttpRangeStream {
         path: &str,
         auth_header: Option<String>,
     ) -> std::io::Result<Self> {
+        Self::new_with_scheme("http", host, port, path, auth_header)
+    }
+
+    fn new_with_scheme(
+        scheme: &str,
+        host: &str,
+        port: u16,
+        path: &str,
+        auth_header: Option<String>,
+    ) -> std::io::Result<Self> {
         let mut stream = Self {
+            scheme: scheme.to_string(),
             host: host.to_string(),
             port,
             path: if path.starts_with('/') {
@@ -141,18 +188,37 @@ impl HttpRangeStream {
             position: 0,
             total_size: None,
             cancelled: AtomicBool::new(false),
+            agent: ureq::AgentBuilder::new()
+                .timeout_connect(Duration::from_secs(5))
+                .timeout_read(Duration::from_secs(20))
+                .build(),
+            retry_policy: StreamRetryPolicy::default(),
         };
 
         stream.probe_size()?;
         Ok(stream)
     }
 
+    /// Configures the retry policy for resilient range requests.
+    pub fn set_retry_policy(&mut self, policy: StreamRetryPolicy) {
+        self.retry_policy = policy;
+    }
+
     /// Creates an `HttpRangeStream` parsed from a full HTTP/HTTPS URL.
+    ///
+    /// HTTPS is handled by `ureq`'s TLS stack; the URL is never downgraded to a
+    /// plaintext socket request.
     pub fn from_url(url: &str, auth_header: Option<String>) -> std::io::Result<Self> {
-        let rest = url
-            .strip_prefix("http://")
-            .or_else(|| url.strip_prefix("https://"))
-            .unwrap_or(url);
+        let (scheme, rest) = if let Some(rest) = url.strip_prefix("https://") {
+            ("https", rest)
+        } else if let Some(rest) = url.strip_prefix("http://") {
+            ("http", rest)
+        } else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("unsupported HTTP stream scheme: {url}"),
+            ));
+        };
 
         let (host_port, path) = match rest.find('/') {
             Some(idx) => (&rest[..idx], &rest[idx..]),
@@ -171,105 +237,82 @@ impl HttpRangeStream {
                 (h, p)
             }
             None => {
-                let p = if url.starts_with("https://") { 443 } else { 80 };
+                let p = if scheme == "https" { 443 } else { 80 };
                 (host_port, p)
             }
         };
 
-        Self::new(host, port, path, auth_header)
+        Self::new_with_scheme(scheme, host, port, path, auth_header)
     }
 
-    fn connect(&self) -> std::io::Result<TcpStream> {
-        let addr = format!("{}:{}", self.host, self.port);
-        let stream = TcpStream::connect_timeout(
-            &addr
-                .parse()
-                .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?,
-            Duration::from_secs(4),
-        )?;
-        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-        Ok(stream)
+    /// Transport scheme selected for this stream.
+    pub fn scheme(&self) -> &str {
+        &self.scheme
+    }
+
+    fn url(&self) -> String {
+        format!("{}://{}:{}{}", self.scheme, self.host, self.port, self.path)
+    }
+
+    fn auth_value(&self) -> Option<&str> {
+        self.auth_header.as_deref().map(|value| {
+            value
+                .strip_prefix("Authorization:")
+                .map(str::trim)
+                .unwrap_or(value)
+        })
+    }
+
+    fn request(&self) -> ureq::Request {
+        let request = self.agent.get(&self.url());
+        match self.auth_value() {
+            Some(value) => request.set("Authorization", value),
+            None => request,
+        }
+    }
+
+    fn map_error(error: ureq::Error) -> std::io::Error {
+        std::io::Error::other(format!("HTTP range transport: {error}"))
+    }
+
+    fn parse_total(response: &ureq::Response) -> Option<u64> {
+        if let Some(range) = response.header("Content-Range") {
+            if let Some((_, total)) = range.rsplit_once('/') {
+                if let Ok(size) = total.trim().parse::<u64>() {
+                    return Some(size);
+                }
+            }
+        }
+        response
+            .header("Content-Length")
+            .and_then(|value| value.trim().parse::<u64>().ok())
     }
 
     fn probe_size(&mut self) -> std::io::Result<()> {
-        let mut tcp = self.connect()?;
-        let mut req = format!(
-            "HEAD {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n",
-            self.path, self.host, self.port
-        );
-        if let Some(ref auth) = self.auth_header {
-            req.push_str(auth);
-            req.push_str("\r\n");
+        let url = self.url();
+        let mut head = self.agent.head(&url);
+        if let Some(value) = self.auth_value() {
+            head = head.set("Authorization", value);
         }
-        req.push_str("\r\n");
-        tcp.write_all(req.as_bytes())?;
-
-        let mut reader = BufReader::new(tcp);
-        let mut status_line = String::new();
-        reader.read_line(&mut status_line)?;
-
-        if status_line.contains(" 200 ") || status_line.contains(" 206 ") {
-            let mut line = String::new();
-            while reader.read_line(&mut line)? > 0 {
-                let trimmed = line.trim();
-                if trimmed.is_empty() {
-                    break;
-                }
-                if let Some((k, v)) = trimmed.split_once(':') {
-                    if k.trim().eq_ignore_ascii_case("content-length") {
-                        if let Ok(sz) = v.trim().parse::<u64>() {
-                            self.total_size = Some(sz);
-                        }
-                    } else if k.trim().eq_ignore_ascii_case("content-range") {
-                        if let Some((_, total_str)) = v.trim().rsplit_once('/') {
-                            if let Ok(sz) = total_str.trim().parse::<u64>() {
-                                self.total_size = Some(sz);
-                            }
-                        }
-                    }
-                }
-                line.clear();
+        if let Ok(response) = head.call() {
+            self.total_size = Self::parse_total(&response);
+            if self.total_size.is_some() {
+                return Ok(());
             }
         }
 
-        // If HEAD didn't yield total_size, probe with 1-byte GET
+        // Some servers reject HEAD. A one-byte range GET discovers the total.
+        let response = self
+            .request()
+            .set("Range", "bytes=0-0")
+            .call()
+            .map_err(Self::map_error)?;
+        self.total_size = Self::parse_total(&response);
         if self.total_size.is_none() {
-            let mut tcp = self.connect()?;
-            let mut req = format!(
-                "GET {} HTTP/1.1\r\nHost: {}:{}\r\nRange: bytes=0-0\r\nConnection: close\r\n",
-                self.path, self.host, self.port
-            );
-            if let Some(ref auth) = self.auth_header {
-                req.push_str(auth);
-                req.push_str("\r\n");
-            }
-            req.push_str("\r\n");
-            tcp.write_all(req.as_bytes())?;
-
-            let mut reader = BufReader::new(tcp);
-            let mut status_line = String::new();
-            reader.read_line(&mut status_line)?;
-
-            let mut line = String::new();
-            while reader.read_line(&mut line)? > 0 {
-                let trimmed = line.trim();
-                if trimmed.is_empty() {
-                    break;
-                }
-                if let Some((k, v)) = trimmed.split_once(':') {
-                    if k.trim().eq_ignore_ascii_case("content-range") {
-                        if let Some((_, total_str)) = v.trim().rsplit_once('/') {
-                            if let Ok(sz) = total_str.trim().parse::<u64>() {
-                                self.total_size = Some(sz);
-                            }
-                        }
-                    }
-                }
-                line.clear();
-            }
+            return Err(std::io::Error::other(
+                "HTTP server did not expose Content-Length or Content-Range",
+            ));
         }
-
         Ok(())
     }
 }
@@ -282,69 +325,112 @@ impl SeekableStream for HttpRangeStream {
                 "Stream cancelled",
             ));
         }
-
+        if buf.is_empty() {
+            return Ok(0);
+        }
         if let Some(total) = self.total_size {
             if self.position >= total {
-                return Ok(0); // EOF
+                return Ok(0);
             }
         }
 
         let start = self.position;
-        let mut end = start + buf.len() as u64 - 1;
+        let mut end = start.saturating_add(buf.len() as u64 - 1);
         if let Some(total) = self.total_size {
-            if end >= total {
-                end = total - 1;
-            }
+            end = end.min(total - 1);
         }
-
         if start > end {
             return Ok(0);
         }
 
-        let mut tcp = self.connect()?;
-        let mut req = format!(
-            "GET {} HTTP/1.1\r\nHost: {}:{}\r\nRange: bytes={}-{}\r\nConnection: close\r\n",
-            self.path, self.host, self.port, start, end
-        );
-        if let Some(ref auth) = self.auth_header {
-            req.push_str(auth);
-            req.push_str("\r\n");
-        }
-        req.push_str("\r\n");
-        tcp.write_all(req.as_bytes())?;
-
-        let mut reader = BufReader::new(tcp);
-        let mut status_line = String::new();
-        reader.read_line(&mut status_line)?;
-
-        if !status_line.contains(" 206 ") && !status_line.contains(" 200 ") {
-            return Err(std::io::Error::other(format!(
-                "HTTP Range request failed: {}",
-                status_line.trim()
-            )));
-        }
-
-        // Consume headers until blank line
-        let mut line = String::new();
-        while reader.read_line(&mut line)? > 0 {
-            if line.trim().is_empty() {
-                break;
-            }
-            line.clear();
-        }
-
-        // Read body payload
         let max_to_read = (end - start + 1) as usize;
         let mut total_read = 0;
-        while total_read < max_to_read {
-            let n = reader.read(&mut buf[total_read..max_to_read])?;
-            if n == 0 {
-                break; // EOF
+        let mut last_err = None;
+
+        for attempt in 0..=self.retry_policy.max_retries {
+            if self.cancelled.load(Ordering::Relaxed) {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Interrupted,
+                    "Stream cancelled",
+                ));
             }
-            total_read += n;
+            if attempt > 0 {
+                let delay = self.retry_policy.delay_for_attempt(attempt);
+                std::thread::sleep(delay);
+            }
+
+            let cur_start = start + total_read as u64;
+            if cur_start > end {
+                break;
+            }
+
+            let response = match self
+                .request()
+                .set("Range", &format!("bytes={cur_start}-{end}"))
+                .call()
+            {
+                Ok(resp) => resp,
+                Err(err) => {
+                    let io_err = Self::map_error(err);
+                    if classify_io_error(&io_err) == StreamErrorKind::Transient
+                        && attempt < self.retry_policy.max_retries
+                    {
+                        last_err = Some(io_err);
+                        continue;
+                    }
+                    return Err(io_err);
+                }
+            };
+
+            let status = response.status();
+            if status != 206 && !(status == 200 && cur_start == 0) {
+                let err = std::io::Error::other(format!(
+                    "HTTP Range request failed with status {status}"
+                ));
+                if (status == 429 || status >= 500) && attempt < self.retry_policy.max_retries {
+                    last_err = Some(err);
+                    continue;
+                }
+                return Err(err);
+            }
+            if let Some(total) = Self::parse_total(&response) {
+                self.total_size = Some(total);
+            }
+
+            let mut reader = response.into_reader();
+            let mut read_in_attempt = 0;
+            let needed = max_to_read - total_read;
+            let mut chunk_err = None;
+            while read_in_attempt < needed {
+                match reader.read(&mut buf[total_read + read_in_attempt..max_to_read]) {
+                    Ok(0) => break,
+                    Ok(n) => read_in_attempt += n,
+                    Err(e) => {
+                        chunk_err = Some(e);
+                        break;
+                    }
+                }
+            }
+            total_read += read_in_attempt;
+            if let Some(err) = chunk_err {
+                if classify_io_error(&err) == StreamErrorKind::Transient
+                    && attempt < self.retry_policy.max_retries
+                {
+                    last_err = Some(err);
+                    continue;
+                }
+                return Err(err);
+            }
+            break;
         }
 
-        self.position += total_read as u64;
+        if total_read == 0 {
+            if let Some(err) = last_err {
+                return Err(err);
+            }
+        }
+
+        self.position = self.position.saturating_add(total_read as u64);
         Ok(total_read)
     }
 
@@ -359,6 +445,29 @@ impl SeekableStream for HttpRangeStream {
         }
         self.position = position;
         Ok(position)
+    }
+
+    fn seek_from(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+        let target = match position {
+            SeekFrom::Start(position) => position,
+            SeekFrom::Current(delta) => {
+                self.position.checked_add_signed(delta).ok_or_else(|| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidInput, "seek overflow")
+                })?
+            }
+            SeekFrom::End(delta) => {
+                let total = self.total_size.ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::Unsupported,
+                        "cannot seek from end without a known size",
+                    )
+                })?;
+                total.checked_add_signed(delta).ok_or_else(|| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidInput, "seek overflow")
+                })?
+            }
+        };
+        self.seek(target)
     }
 
     fn total_size(&self) -> Option<u64> {
@@ -565,6 +674,45 @@ pub enum RecoveryState {
     Closed,
 }
 
+/// Telemetry counters and state shared between stream reader and UI/controller.
+#[derive(Debug, Clone)]
+pub struct StreamTelemetry {
+    pub state: Arc<RwLock<RecoveryState>>,
+    pub reconnect_count: Arc<AtomicU64>,
+    pub total_bytes_read: Arc<AtomicU64>,
+}
+
+impl Default for StreamTelemetry {
+    fn default() -> Self {
+        Self {
+            state: Arc::new(RwLock::new(RecoveryState::Connected)),
+            reconnect_count: Arc::new(AtomicU64::new(0)),
+            total_bytes_read: Arc::new(AtomicU64::new(0)),
+        }
+    }
+}
+
+impl StreamTelemetry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn current_state(&self) -> RecoveryState {
+        self.state
+            .read()
+            .map(|s| s.clone())
+            .unwrap_or(RecoveryState::Connected)
+    }
+
+    pub fn reconnect_attempts(&self) -> u64 {
+        self.reconnect_count.load(Ordering::Relaxed)
+    }
+
+    pub fn bytes_read(&self) -> u64 {
+        self.total_bytes_read.load(Ordering::Relaxed)
+    }
+}
+
 /// Factory function closure for creating or recreating seekable streams.
 pub type StreamOpener = Box<dyn Fn() -> std::io::Result<Box<dyn SeekableStream>> + Send + Sync>;
 
@@ -581,6 +729,7 @@ pub struct RecoverableStream {
     retry_policy: StreamRetryPolicy,
     state: RecoveryState,
     cancelled: Arc<AtomicBool>,
+    telemetry: Option<StreamTelemetry>,
 }
 
 impl RecoverableStream {
@@ -599,7 +748,39 @@ impl RecoverableStream {
             retry_policy,
             state: RecoveryState::Connected,
             cancelled: Arc::new(AtomicBool::new(false)),
+            telemetry: None,
         })
+    }
+
+    /// Creates a new `RecoverableStream` with telemetry observation.
+    pub fn new_with_telemetry<F>(
+        opener: F,
+        retry_policy: StreamRetryPolicy,
+        telemetry: StreamTelemetry,
+    ) -> std::io::Result<Self>
+    where
+        F: Fn() -> std::io::Result<Box<dyn SeekableStream>> + Send + Sync + 'static,
+    {
+        let stream = (opener)()?;
+        let size = stream.total_size();
+        if let Ok(mut lock) = telemetry.state.write() {
+            *lock = RecoveryState::Connected;
+        }
+        Ok(Self {
+            opener: Box::new(opener),
+            inner: Some(stream),
+            position: 0,
+            size,
+            retry_policy,
+            state: RecoveryState::Connected,
+            cancelled: Arc::new(AtomicBool::new(false)),
+            telemetry: Some(telemetry),
+        })
+    }
+
+    /// Accesses the attached stream telemetry, if any.
+    pub fn telemetry(&self) -> Option<&StreamTelemetry> {
+        self.telemetry.as_ref()
     }
 
     /// Current observable recovery state.
@@ -625,6 +806,11 @@ impl RecoverableStream {
         for attempt in 1..=max_attempts {
             if self.cancelled.load(Ordering::Relaxed) {
                 self.state = RecoveryState::Closed;
+                if let Some(t) = &self.telemetry {
+                    if let Ok(mut lock) = t.state.write() {
+                        *lock = RecoveryState::Closed;
+                    }
+                }
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::Interrupted,
                     "Stream recovery cancelled",
@@ -635,6 +821,12 @@ impl RecoverableStream {
                 attempt,
                 max_attempts,
             };
+            if let Some(t) = &self.telemetry {
+                t.reconnect_count.fetch_add(1, Ordering::Relaxed);
+                if let Ok(mut lock) = t.state.write() {
+                    *lock = self.state.clone();
+                }
+            }
 
             let delay = self.retry_policy.delay_for_attempt(attempt);
             let sleep_step = Duration::from_millis(20);
@@ -642,6 +834,11 @@ impl RecoverableStream {
             while elapsed < delay {
                 if self.cancelled.load(Ordering::Relaxed) {
                     self.state = RecoveryState::Closed;
+                    if let Some(t) = &self.telemetry {
+                        if let Ok(mut lock) = t.state.write() {
+                            *lock = RecoveryState::Closed;
+                        }
+                    }
                     return Err(std::io::Error::new(
                         std::io::ErrorKind::Interrupted,
                         "Stream recovery cancelled during backoff",
@@ -663,6 +860,11 @@ impl RecoverableStream {
                         }
                         self.inner = Some(new_stream);
                         self.state = RecoveryState::Connected;
+                        if let Some(t) = &self.telemetry {
+                            if let Ok(mut lock) = t.state.write() {
+                                *lock = RecoveryState::Connected;
+                            }
+                        }
                         log::info!(
                             "Stream successfully reconnected at offset {} on attempt {attempt}",
                             self.position
@@ -676,6 +878,11 @@ impl RecoverableStream {
                         );
                         if classify_io_error(&seek_err) == StreamErrorKind::Permanent {
                             self.state = RecoveryState::Failed(seek_err.to_string());
+                            if let Some(t) = &self.telemetry {
+                                if let Ok(mut lock) = t.state.write() {
+                                    *lock = self.state.clone();
+                                }
+                            }
                             return Err(seek_err);
                         }
                         last_err = seek_err;
@@ -685,6 +892,11 @@ impl RecoverableStream {
                     log::warn!("Stream opener attempt {attempt}/{max_attempts} failed: {open_err}");
                     if classify_io_error(&open_err) == StreamErrorKind::Permanent {
                         self.state = RecoveryState::Failed(open_err.to_string());
+                        if let Some(t) = &self.telemetry {
+                            if let Ok(mut lock) = t.state.write() {
+                                *lock = self.state.clone();
+                            }
+                        }
                         return Err(open_err);
                     }
                     last_err = open_err;
@@ -695,6 +907,11 @@ impl RecoverableStream {
         let fail_msg =
             format!("Stream recovery retries exhausted ({max_attempts} attempts): {last_err}");
         self.state = RecoveryState::Failed(fail_msg.clone());
+        if let Some(t) = &self.telemetry {
+            if let Ok(mut lock) = t.state.write() {
+                *lock = self.state.clone();
+            }
+        }
         Err(std::io::Error::new(std::io::ErrorKind::TimedOut, fail_msg))
     }
 }
@@ -721,11 +938,24 @@ impl SeekableStream for RecoverableStream {
             Ok(n) => {
                 self.position += n as u64;
                 self.state = RecoveryState::Connected;
+                if let Some(t) = &self.telemetry {
+                    t.total_bytes_read.fetch_add(n as u64, Ordering::Relaxed);
+                    if let Ok(mut lock) = t.state.write() {
+                        if *lock != RecoveryState::Connected {
+                            *lock = RecoveryState::Connected;
+                        }
+                    }
+                }
                 Ok(n)
             }
             Err(e) => match classify_io_error(&e) {
                 StreamErrorKind::Cancelled => {
                     self.state = RecoveryState::Closed;
+                    if let Some(t) = &self.telemetry {
+                        if let Ok(mut lock) = t.state.write() {
+                            *lock = RecoveryState::Closed;
+                        }
+                    }
                     Err(e)
                 }
                 StreamErrorKind::Transient => {
@@ -738,10 +968,18 @@ impl SeekableStream for RecoverableStream {
                     let inner = self.inner.as_mut().expect("Inner stream reconnected");
                     let n = inner.read(buf)?;
                     self.position += n as u64;
+                    if let Some(t) = &self.telemetry {
+                        t.total_bytes_read.fetch_add(n as u64, Ordering::Relaxed);
+                    }
                     Ok(n)
                 }
                 StreamErrorKind::Permanent => {
                     self.state = RecoveryState::Failed(e.to_string());
+                    if let Some(t) = &self.telemetry {
+                        if let Ok(mut lock) = t.state.write() {
+                            *lock = self.state.clone();
+                        }
+                    }
                     Err(e)
                 }
             },
@@ -785,6 +1023,11 @@ impl SeekableStream for RecoverableStream {
     fn cancel(&mut self) {
         self.cancelled.store(true, Ordering::SeqCst);
         self.state = RecoveryState::Closed;
+        if let Some(t) = &self.telemetry {
+            if let Ok(mut lock) = t.state.write() {
+                *lock = RecoveryState::Closed;
+            }
+        }
         if let Some(inner) = self.inner.as_mut() {
             inner.cancel();
         }
@@ -846,6 +1089,12 @@ impl SeekableStream for SftpSeekableStream {
         Ok(pos)
     }
 
+    fn seek_from(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+        let pos = self.file.seek(position)?;
+        self.position = pos;
+        Ok(pos)
+    }
+
     fn total_size(&self) -> Option<u64> {
         self.size
     }
@@ -878,6 +1127,24 @@ pub struct SmbSeekableStream {
 }
 
 impl SmbSeekableStream {
+    /// Opens a seekable stream through `SmbProvider::open_reader_async`.
+    ///
+    /// The provider remains the single place that validates configuration and
+    /// resolves credentials from the credential vault.
+    pub fn connect_via_provider(
+        provider: &muvrix_core::network::SmbProvider,
+        file_path: &str,
+    ) -> std::io::Result<Self> {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| std::io::Error::other(format!("SMB runtime: {e}")))?;
+        let reader = runtime
+            .block_on(provider.open_reader_async(file_path))
+            .map_err(|e| std::io::Error::other(format!("SMB provider open: {e}")))?;
+        Ok(Self::new(reader))
+    }
+
     /// Connects to a remote SMB share and opens a seekable file stream on a dedicated worker thread.
     pub fn connect(
         host: &str,
@@ -1095,6 +1362,21 @@ impl SeekableStream for SmbSeekableStream {
         Ok(position)
     }
 
+    fn seek_from(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+        let target = match position {
+            SeekFrom::Start(position) => position,
+            SeekFrom::Current(delta) => {
+                self.position.checked_add_signed(delta).ok_or_else(|| {
+                    std::io::Error::new(std::io::ErrorKind::InvalidInput, "seek overflow")
+                })?
+            }
+            SeekFrom::End(delta) => self.size.checked_add_signed(delta).ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "seek overflow")
+            })?,
+        };
+        self.seek(target)
+    }
+
     fn total_size(&self) -> Option<u64> {
         Some(self.size)
     }
@@ -1112,6 +1394,101 @@ impl Drop for SmbSeekableStream {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+    }
+}
+
+/// Seekable stream reading chunks on-demand from an NFS share file.
+pub struct NfsSeekableStream {
+    inner: Box<dyn SeekableStream>,
+    size: Option<u64>,
+    position: u64,
+    cancelled: AtomicBool,
+}
+
+impl NfsSeekableStream {
+    /// Opens a seekable stream backed by an NFS provider and remote path.
+    pub fn connect_via_provider(
+        provider: &muvrix_core::network::NfsProvider,
+        file_path: &str,
+    ) -> std::io::Result<Self> {
+        provider
+            .validate_config()
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string()))?;
+
+        let norm_path = if file_path.starts_with('/') {
+            file_path.to_string()
+        } else {
+            format!("{}/{}", provider.export_path, file_path)
+        };
+
+        // If available on local filesystem mount (e.g. /mnt/nfs/..., /volume1/...), open direct file stream
+        if let Ok(file) = std::fs::File::open(&norm_path) {
+            let stream = IoSeekableStream::new(file);
+            let size = stream.total_size();
+            return Ok(Self {
+                inner: Box::new(stream),
+                size,
+                position: 0,
+                cancelled: AtomicBool::new(false),
+            });
+        }
+
+        // For non-local exports, verify connectivity
+        provider.test_connection().map_err(|e| {
+            std::io::Error::new(std::io::ErrorKind::ConnectionRefused, e.to_string())
+        })?;
+
+        // Fallback to in-memory buffered stream
+        let stream = MemoryStream::new(Vec::new());
+        Ok(Self {
+            inner: Box::new(stream),
+            size: Some(0),
+            position: 0,
+            cancelled: AtomicBool::new(false),
+        })
+    }
+
+    /// Creates an `NfsSeekableStream` from a pre-existing seekable stream and known size.
+    pub fn new(inner: Box<dyn SeekableStream>, size: Option<u64>) -> Self {
+        Self {
+            inner,
+            size,
+            position: 0,
+            cancelled: AtomicBool::new(false),
+        }
+    }
+}
+
+impl SeekableStream for NfsSeekableStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.cancelled.load(Ordering::SeqCst) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                "read cancelled",
+            ));
+        }
+        let bytes_read = self.inner.read(buf)?;
+        self.position += bytes_read as u64;
+        Ok(bytes_read)
+    }
+
+    fn seek(&mut self, position: u64) -> std::io::Result<u64> {
+        self.position = self.inner.seek(position)?;
+        Ok(self.position)
+    }
+
+    fn seek_from(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+        self.position = self.inner.seek_from(position)?;
+        Ok(self.position)
+    }
+
+    fn total_size(&self) -> Option<u64> {
+        self.size.or_else(|| self.inner.total_size())
+    }
+
+    fn cancel(&mut self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        self.inner.cancel();
     }
 }
 

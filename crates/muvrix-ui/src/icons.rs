@@ -43,6 +43,13 @@ pub enum Icon {
     Library,
     Sliders,
     Lyrics,
+    AspectRatio,
+    Crop,
+    ZoomIn,
+    ZoomOut,
+    Screenshot,
+    Pin,
+    Information,
 }
 
 /// Paints a vector icon into the designated bounding rectangle.
@@ -410,6 +417,61 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
             painter.circle_filled(at(0.75, 0.30), 2.5_f32, color);
         }
 
+        Icon::AspectRatio => {
+            let stroke = Stroke::new(1.4_f32, color);
+            let outer = Rect::from_min_max(at(0.12, 0.22), at(0.88, 0.78));
+            painter.rect_stroke(outer, 2.0_f32, stroke, StrokeKind::Inside);
+            // Corner tick marks suggesting a frame with a source ratio.
+            painter.line_segment([at(0.30, 0.22), at(0.30, 0.34)], stroke);
+            painter.line_segment([at(0.70, 0.66), at(0.70, 0.78)], stroke);
+            painter.line_segment([at(0.12, 0.42), at(0.22, 0.42)], stroke);
+            painter.line_segment([at(0.78, 0.58), at(0.88, 0.58)], stroke);
+        }
+
+        Icon::Crop => {
+            let stroke = Stroke::new(1.4_f32, color);
+            painter.line_segment([at(0.24, 0.10), at(0.24, 0.76)], stroke);
+            painter.line_segment([at(0.24, 0.76), at(0.90, 0.76)], stroke);
+            painter.line_segment([at(0.10, 0.24), at(0.76, 0.24)], stroke);
+            painter.line_segment([at(0.76, 0.24), at(0.76, 0.90)], stroke);
+        }
+
+        Icon::ZoomIn | Icon::ZoomOut => {
+            let stroke = Stroke::new(1.4_f32, color);
+            painter.circle_stroke(at(0.44, 0.44), w * 0.28, stroke);
+            painter.line_segment([at(0.66, 0.66), at(0.88, 0.88)], stroke);
+            painter.line_segment([at(0.32, 0.44), at(0.56, 0.44)], stroke);
+            if matches!(icon, Icon::ZoomIn) {
+                painter.line_segment([at(0.44, 0.32), at(0.44, 0.56)], stroke);
+            }
+        }
+
+        Icon::Screenshot => {
+            let stroke = Stroke::new(1.3_f32, color);
+            let body = Rect::from_min_max(at(0.10, 0.30), at(0.90, 0.82));
+            painter.rect_stroke(body, 2.0_f32, stroke, StrokeKind::Inside);
+            painter.circle_stroke(at(0.50, 0.57), w * 0.16, stroke);
+            painter.rect_filled(
+                Rect::from_min_max(at(0.34, 0.20), at(0.58, 0.32)),
+                1.0_f32,
+                color,
+            );
+        }
+
+        Icon::Pin => {
+            let stroke = Stroke::new(1.4_f32, color);
+            painter.circle_filled(at(0.50, 0.34), w * 0.18, color);
+            painter.line_segment([at(0.50, 0.50), at(0.50, 0.88)], stroke);
+            painter.line_segment([at(0.32, 0.62), at(0.68, 0.62)], stroke);
+        }
+
+        Icon::Information => {
+            let stroke = Stroke::new(1.4_f32, color);
+            painter.circle_stroke(at(0.50, 0.50), w * 0.38, stroke);
+            painter.circle_filled(at(0.50, 0.30), 2.0_f32, color);
+            painter.line_segment([at(0.50, 0.42), at(0.50, 0.70)], stroke);
+        }
+
         Icon::Lyrics => {
             let stroke = Stroke::new(1.3_f32, color);
             painter.circle_filled(at(0.35, 0.70), 2.8_f32, color);
@@ -501,6 +563,50 @@ pub fn primary_icon_button(
             .rect(rect, 4.0_f32, bg_fill, stroke, StrokeKind::Inside);
 
         let icon_dim = (size.x.min(size.y) * 0.58).clamp(14.0, 22.0);
+        let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(icon_dim));
+        paint_icon(ui.painter(), icon_rect, icon, icon_color);
+    }
+
+    if !tooltip.is_empty() {
+        response.on_hover_text(tooltip)
+    } else {
+        response
+    }
+}
+
+/// Prominent Play/Pause button in signature Electric Lime with dark obsidian icon.
+pub fn electric_play_button(
+    ui: &mut egui::Ui,
+    icon: Icon,
+    size: Vec2,
+    tooltip: &str,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if ui.is_rect_visible(rect) {
+        let (bg_fill, stroke, icon_color) = if response.is_pointer_button_down_on() {
+            (
+                Color32::from_rgb(170, 220, 85),
+                Stroke::new(1.0_f32, Color32::from_rgb(150, 200, 70)),
+                Color32::from_rgb(8, 13, 18),
+            )
+        } else if response.hovered() {
+            (
+                Color32::from_rgb(215, 255, 130),
+                Stroke::new(1.0_f32, Color32::from_rgb(230, 255, 160)),
+                Color32::from_rgb(8, 13, 18),
+            )
+        } else {
+            (
+                Color32::from_rgb(197, 243, 106),
+                Stroke::NONE,
+                Color32::from_rgb(8, 13, 18),
+            )
+        };
+
+        ui.painter()
+            .rect(rect, 8.0_f32, bg_fill, stroke, StrokeKind::Inside);
+
+        let icon_dim = (size.x.min(size.y) * 0.55).clamp(14.0, 22.0);
         let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(icon_dim));
         paint_icon(ui.painter(), icon_rect, icon, icon_color);
     }

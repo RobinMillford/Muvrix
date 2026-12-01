@@ -45,6 +45,7 @@ fn test_full_restart_persistence_lifecycle() {
         hdr_compute_peak: true,
         tone_mapping_max_boost: 2.0,
         active_shaders: vec!["Anime4K_Restore_CNN_L.glsl".to_string()],
+        ..Default::default()
     };
 
     let mut eq = EqualizerSettings {
@@ -74,6 +75,10 @@ fn test_full_restart_persistence_lifecycle() {
         selected_audio_device: "pipewire/alsa_output.pci-0000_00_1f.3.HiFi__Headphones__sink"
             .to_string(),
         volume: 115.0,
+        subtitle_styling: Default::default(),
+        theme_mode: Default::default(),
+        accent_color: Default::default(),
+        ..Default::default()
     };
 
     // 2. Persist to disk
@@ -221,6 +226,7 @@ fn test_real_application_settings_persistence_and_libmpv_restoration_lifecycle()
         hdr_compute_peak: true,
         tone_mapping_max_boost: 2.0,
         active_shaders: vec![],
+        ..Default::default()
     };
 
     let mut eq = EqualizerSettings {
@@ -271,6 +277,10 @@ fn test_real_application_settings_persistence_and_libmpv_restoration_lifecycle()
         equalizer: eq,
         selected_audio_device: target_device.clone(),
         volume: 115.0,
+        subtitle_styling: Default::default(),
+        theme_mode: Default::default(),
+        accent_color: Default::default(),
+        ..Default::default()
     };
 
     // 2. Persist to disk

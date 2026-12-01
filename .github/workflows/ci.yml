@@ -26,31 +26,65 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Record runner environment
+        run: |
+          echo "Host: $(uname -a)"
+          echo "Architecture: $(uname -m)"
+          rustc --version
+          cargo --version
+
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
-      - name: Install system dependencies & libmpv-dev
+      - name: Install engine build dependencies (Phase 1.4 pinned source build)
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            libmpv-dev \
+            git \
+            meson \
+            ninja-build \
+            pkg-config \
+            libavcodec-dev \
+            libavformat-dev \
+            libavfilter-dev \
+            libavutil-dev \
+            libswresample-dev \
+            libswscale-dev \
+            libavdevice-dev \
+            libass-dev \
+            libwayland-dev \
+            wayland-protocols \
+            libxkbcommon-dev \
+            libx11-dev \
+            libvulkan-dev \
+            libdrm-dev \
+            libva-dev \
             libasound2-dev \
             libx11-xcb-dev \
-            libxkbcommon-dev \
-            libwayland-dev \
             libgl1-mesa-dev \
             libdbus-1-dev \
             libssl-dev \
             libssh2-1-dev \
             zlib1g-dev \
-            pkg-config
+            ffmpeg \
+            python3
 
-      - name: Verify libmpv pkg-config
+      - name: Build pinned libmpv 0.42.0 from upstream tag
+        run: |
+          sudo mkdir -p /opt/mpv042
+          sudo chown "$USER" /opt/mpv042
+          MPV_PREFIX=/opt/mpv042 WORKDIR="$RUNNER_TEMP/engine" ./scripts/ci/build-mpv-0.42.sh "$RUNNER_TEMP/engine"
+          echo "PKG_CONFIG_PATH=/opt/mpv042/lib64/pkgconfig:/opt/mpv042/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
+          echo "LD_LIBRARY_PATH=/opt/mpv042/lib:/opt/mpv042/lib64:$LD_LIBRARY_PATH" >> $GITHUB_ENV
+
+      - name: Verify pinned engine (API 2.6)
         run: |
           pkg-config --modversion mpv
+          pkg-config --modversion libplacebo libavcodec libavformat
           pkg-config --cflags --libs mpv
+          grep "MPV_CLIENT_API_VERSION" /opt/mpv042/include/mpv/client.h
 
       - name: Format Check
         run: cargo fmt --check
@@ -64,8 +98,33 @@ jobs:
       - name: Core Path Resolution Test Suite
         run: cargo test -p muvrix-core
 
-      - name: Native Link Smoke Test & Strict ABI Assertion (libmpv C API 2.5)
+      - name: Native Link Smoke Test & Strict ABI Assertion (libmpv C API 2.6)
         run: cargo test -p libmpv-sys --test link_smoke_test -- --nocapture
+
+      # The media fixtures under docs/tests/fixtures/ are not tracked in git
+      # (the directory is ignored so user media cannot be committed by
+      # accident). Generate the deterministic 3 s 640x360 H.264 + AAC clip here
+      # so the real-runtime playback tests below actually decode media instead
+      # of skipping. The file must match what those tests assert: 640x360,
+      # h264 video, ~3.0 s duration.
+      - name: Generate deterministic playback fixture
+        run: |
+          set -euo pipefail
+          mkdir -p docs/tests/fixtures
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i "testsrc=size=640x360:rate=30:duration=3" \
+            -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=3" \
+            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 30 \
+            -c:a aac -b:a 64k -shortest \
+            docs/tests/fixtures/test_video.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height \
+            -of default=nw=1 docs/tests/fixtures/test_video.mp4
+
+      # Real libmpv runtime decode: opens the fixture through the actual engine,
+      # with software decoding and null outputs so no GPU or driver is needed.
+      # This verifies playback initialisation and decode, NOT GPU rendering.
+      - name: libmpv Runtime Playback Test (software decode, null outputs)
+        run: cargo test -p muvrix-player --test playback_test -- --nocapture --test-threads=1
 
       - name: Run Test Suite (Headless Runtime)
         run: cargo test --workspace --all-targets
@@ -79,21 +138,33 @@ jobs:
     container:
       image: fedora:45
     steps:
-      - name: Install distribution packages
+      - name: Install engine build dependencies (Phase 1.4 pinned source build)
         run: |
           dnf install -y \
             git \
             gcc \
+            gcc-c++ \
+            meson \
+            ninja-build \
+            pkgconf-pkg-config \
+            python3 \
+            ffmpeg-free-devel \
+            libass-devel \
+            wayland-devel \
+            wayland-protocols-devel \
+            libdisplay-info-devel \
+            libxkbcommon-devel \
+            libX11-devel \
+            libXScrnSaver-devel \
+            vulkan-headers \
+            vulkan-loader-devel \
+            libdrm-devel \
+            libva-devel \
+            mesa-libGL-devel \
             rust \
             cargo \
             clippy \
             rustfmt \
-            pkgconf-pkg-config \
-            mpv-libs-devel \
-            mesa-libGL-devel \
-            libX11-devel \
-            libxkbcommon-devel \
-            wayland-devel \
             dbus-devel \
             openssl-devel \
             libssh2-devel \
@@ -102,6 +173,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Record runner environment
+        run: |
+          echo "Host: $(uname -a)"
+          echo "Architecture: $(uname -m)"
+          rustc --version
+          cargo --version
+
+      - name: Build pinned libmpv 0.42.0 from upstream tag
+        run: |
+          MPV_PREFIX=/opt/mpv042 WORKDIR=/tmp/engine ./scripts/ci/build-mpv-0.42.sh /tmp/engine
+          echo "PKG_CONFIG_PATH=/opt/mpv042/lib64/pkgconfig:/opt/mpv042/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
+          echo "LD_LIBRARY_PATH=/opt/mpv042/lib:/opt/mpv042/lib64:$LD_LIBRARY_PATH" >> $GITHUB_ENV
+
+      - name: Verify pinned engine (API 2.6)
+        run: |
+          pkg-config --modversion mpv
+          pkg-config --modversion libplacebo libavcodec libavformat
+          grep "MPV_CLIENT_API_VERSION" /opt/mpv042/include/mpv/client.h
+
       - name: Format Check
         run: cargo fmt --check
 
@@ -114,14 +204,48 @@ jobs:
       - name: Core Path Resolution Test Suite
         run: cargo test -p muvrix-core
 
-      - name: Native Link Smoke Test & Strict ABI Assertion (libmpv C API 2.5)
+      - name: Native Link Smoke Test & Strict ABI Assertion (libmpv C API 2.6)
         run: cargo test -p libmpv-sys --test link_smoke_test -- --nocapture
 
       - name: Run Test Suite (Headless Runtime)
         run: cargo test --workspace --all-targets
 
   # =========================================================================
-  # 3. macOS Apple Silicon Job (Native Host Runner)
+  # 3. glibc portability gate
+  # =========================================================================
+  # Builds on the oldest baseline we claim and asserts no object in the tree
+  # needs a newer glibc. This is the check that stops a new dependency from
+  # silently raising the floor and breaking older distributions.
+  linux-glibc-floor:
+    name: Linux (glibc floor, Debian 12 baseline)
+    runs-on: ubuntu-latest
+    container:
+      image: debian:12
+    steps:
+      - name: Install prerequisites
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            build-essential pkg-config curl ca-certificates git \
+            libmpv-dev libegl1-mesa-dev libgl1-mesa-dev libwayland-dev \
+            libxkbcommon-dev libx11-dev libdbus-1-dev libssl-dev \
+            libasound2-dev libvulkan-dev binutils
+
+      - name: Install Rust stable
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - uses: actions/checkout@v4
+
+      - name: Build against the baseline
+        run: cargo build --release -p muvrix-ui
+
+      - name: Assert glibc floor (2.36)
+        run: ./scripts/ci/check-glibc-floor.sh 2.36 target/release/muvrix-ui
+
+  # =========================================================================
+  # 4. macOS Apple Silicon Job (Native Host Runner)
   # =========================================================================
   macos-apple-silicon:
     name: macOS (Apple Silicon ARM64 - macos-15)
@@ -130,20 +254,49 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Record runner environment
+        run: |
+          echo "Host: $(uname -a)"
+          echo "Architecture: $(uname -m)"
+          rustc --version
+          cargo --version
+
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
-      - name: Install Homebrew dependencies
+      - name: Install Homebrew dependencies (Phase 1.4)
         run: |
-          brew install mpv pkg-config
-          echo "PKG_CONFIG_PATH=/opt/homebrew/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
+          # Homebrew's `mpv` formula tracks the latest upstream release and
+          # cannot be version-pinned to 0.42.0 in the formula itself. The
+          # medium-term target is a pinned source build (as for Linux); the
+          # immediate guard is the strict 2.6 ABI assertion in the next step,
+          # which fails the job if Homebrew ships any other API level.
+          brew install --formula mpv pkg-config libarchive
+          echo "PKG_CONFIG_PATH=/opt/homebrew/lib/pkgconfig:/opt/homebrew/opt/libarchive/lib/pkgconfig:$PKG_CONFIG_PATH" >> $GITHUB_ENV
 
-      - name: Verify libmpv linkage
+      - name: Verify libmpv linkage and record pinned versions
         run: |
           pkg-config --modversion mpv
           pkg-config --cflags --libs mpv
+          brew list --versions mpv
+          brew info --json=v2 mpv | jq -r '.formulae[0].versions'
+          pkg-config --modversion libplacebo libavcodec libavformat || true
+          grep "MPV_CLIENT_API_VERSION" /opt/homebrew/include/mpv/client.h || true
+
+      - name: Enforce pinned engine version (fail on drift)
+        run: |
+          # Homebrew appends a revision suffix (e.g. 0.42.0_1) when it rebuilds
+          # a formula without an upstream version bump; compare only the
+          # upstream version component.
+          RAW_VERSION=$(brew list --versions mpv | awk '{print $2}')
+          INSTALLED_VERSION="${RAW_VERSION%%_*}"
+          echo "Installed mpv version: ${RAW_VERSION} (upstream ${INSTALLED_VERSION})"
+          if [ "${INSTALLED_VERSION}" != "0.42.0" ]; then
+            echo "::error::Homebrew mpv version is ${RAW_VERSION}, not 0.42.0. The CI contract requires the pinned 0.42.0 engine (see docs/phase-1.4/phase-1.4-engine-baseline-manifest.md)."
+            exit 1
+          fi
 
       - name: Format Check
         run: cargo fmt --check
@@ -157,7 +310,7 @@ jobs:
       - name: Core Path Resolution Test Suite
         run: cargo test -p muvrix-core
 
-      - name: Native Link Smoke Test & Strict ABI Assertion (libmpv C API 2.5)
+      - name: Native Link Smoke Test & Strict ABI Assertion (libmpv C API 2.6)
         run: cargo test -p libmpv-sys --test link_smoke_test -- --nocapture
 
       - name: Run Test Suite (Headless Runtime)
@@ -172,6 +325,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Record runner environment
+        run: |
+          Write-Host "OS: $env:OS"
+          Write-Host "Arch: $env:PROCESSOR_ARCHITECTURE"
+          Write-Host "Rust: $(rustc --version)"
+          Write-Host "Cargo: $(cargo --version)"
 
       - name: Install Rust stable (MSVC target)
         uses: dtolnay/rust-toolchain@stable
@@ -189,8 +349,16 @@ jobs:
         run: |
           $destDir = "C:\mpv-dev"
           $archivePath = "C:\mpv-dev.7z"
-          $url = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261107/mpv-dev-x86_64-20261107-git-9028187538.7z"
-          $expectedSha256 = "df7c433a2d481fdaf6163b201f26abbb0eff0c215c51368397088c6d8f7a001b"
+          # Phase 1.4: libmpv 0.42.0 (Client API 2.6) dev kit.
+          # shinchiro's daily build dated 2026-11-05 is git-3138fc8eea,
+          # which is the upstream v0.42.0 release commit (b0841e8c) plus
+          # the single "Update MPV_VERSION" post-release commit. Its
+          # headers were verified to declare MPV_CLIENT_API_VERSION 2.6
+          # before being pinned below. No shinchiro release asset is built
+          # from the exact v0.42.0 tag commit; the deviation is recorded
+          # in docs/phase-1.4/phase-1.4-engine-baseline-manifest.md.
+          $url = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261105/mpv-dev-x86_64-20261105-git-3138fc8eea.7z"
+          $expectedSha256 = "f463cc69a7a1610937688b837be9f005cf163c26f2e35e50aec8cc7bde2894b4"
 
           New-Item -ItemType Directory -Force -Path $destDir | Out-Null
           Write-Host "Downloading pinned libmpv development archive from $url..."
@@ -206,7 +374,10 @@ jobs:
           Write-Host "Extracting development archive..."
           7z x $archivePath -o"$destDir" -y | Out-Null
 
-          # Verify required development headers and runtime DLL
+          # Verify required development headers and runtime DLL. The D3D11 FFI
+          # is hand-declared in crates/libmpv-sys/src/render_d3d11.rs (no C
+          # header is #included), and the pinned dev-kit archive does not ship
+          # mpv/render_d3d11.h, so it is not a hard requirement here.
           $requiredFiles = @(
             "$destDir\include\mpv\client.h",
             "$destDir\include\mpv\render.h",
@@ -249,7 +420,7 @@ jobs:
       - name: Workspace Clippy Linter
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-      - name: Native Link Smoke Test (libmpv C API Symbol Resolution)
+      - name: Native Link Smoke Test & Strict ABI Assertion (libmpv C API 2.6)
         run: cargo test -p libmpv-sys --test link_smoke_test -- --nocapture
 
       - name: Core Path Resolution Test Suite

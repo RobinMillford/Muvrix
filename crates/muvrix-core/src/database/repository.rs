@@ -1,6 +1,9 @@
 //! Repository implementation for database entities and complex library queries.
 
+use super::batch_editor::*;
+use super::integrity::*;
 use super::models::*;
+use super::smart_collections::*;
 use rusqlite::{params, Connection, OptionalExtension, Result};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -207,6 +210,93 @@ impl Repository {
         Ok(items)
     }
 
+    /// Returns the next batch of available items needing enrichment: either
+    /// metadata is pending, or metadata is already extracted but no artwork row
+    /// exists yet. `Failed` items are deliberately excluded so a corrupt file
+    /// is not retried on every enrichment pass.
+    pub fn pending_media_items(conn: &Connection, limit: usize) -> Result<Vec<MediaItem>> {
+        Self::pending_media_items_after(conn, 0, limit)
+    }
+
+    /// Cursor variant used by the enrichment worker. `after_id` prevents a
+    /// failed thumbnail (which remains artwork-less by design) from starving
+    /// later items in the same pass.
+    pub fn pending_media_items_after(
+        conn: &Connection,
+        after_id: i64,
+        limit: usize,
+    ) -> Result<Vec<MediaItem>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, root_id, relative_path, canonical_path, file_name, file_extension, media_type, file_size, modified_time, added_time, last_scanned_at, availability_state, metadata_status
+             FROM media_items
+             WHERE availability_state = 'available'
+               AND id > ?1
+               AND (
+                    metadata_status = 'pending'
+                    OR (
+                        metadata_status = 'extracted'
+                        AND NOT EXISTS (
+                            SELECT 1 FROM artwork_cache
+                            WHERE artwork_cache.media_id = media_items.id
+                        )
+                    )
+               )
+             ORDER BY id ASC
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![after_id, limit as i64], Self::map_media_item)?;
+        let mut items = Vec::new();
+        for item in rows {
+            items.push(item?);
+        }
+        Ok(items)
+    }
+
+    /// Number of items currently awaiting metadata or missing artwork.
+    pub fn count_pending_media_items(conn: &Connection) -> Result<u64> {
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM media_items
+             WHERE availability_state = 'available'
+               AND (
+                    metadata_status = 'pending'
+                    OR (
+                        metadata_status = 'extracted'
+                        AND NOT EXISTS (
+                            SELECT 1 FROM artwork_cache
+                            WHERE artwork_cache.media_id = media_items.id
+                        )
+                    )
+               )",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(count.max(0) as u64)
+    }
+
+    pub fn set_watched(conn: &Connection, media_id: i64, watched: bool) -> Result<()> {
+        conn.execute(
+            "INSERT INTO media_watch_state (media_id, is_watched, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(media_id) DO UPDATE SET
+                is_watched = excluded.is_watched,
+                updated_at = excluded.updated_at",
+            params![media_id, watched as i32, current_timestamp() as i64],
+        )?;
+        Ok(())
+    }
+
+    pub fn is_watched(conn: &Connection, media_id: i64) -> Result<bool> {
+        let value: Option<i64> = conn
+            .query_row(
+                "SELECT is_watched FROM media_watch_state WHERE media_id = ?1",
+                params![media_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(value.unwrap_or(0) != 0)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub fn update_availability(conn: &Connection, id: i64, state: AvailabilityState) -> Result<()> {
         conn.execute(
             "UPDATE media_items SET availability_state = ?1 WHERE id = ?2",
@@ -566,6 +656,181 @@ impl Repository {
     }
 
     // -------------------------------------------------------------------------
+    // Persistent Playlists
+    // -------------------------------------------------------------------------
+
+    pub fn create_playlist(conn: &Connection, name: &str) -> Result<i64> {
+        let now = current_timestamp() as i64;
+        conn.execute(
+            "INSERT INTO playlists (name, created_at, updated_at) VALUES (?1, ?2, ?3)",
+            params![name.trim(), now, now],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn rename_playlist(conn: &Connection, id: i64, name: &str) -> Result<()> {
+        conn.execute(
+            "UPDATE playlists SET name = ?1, updated_at = ?2 WHERE id = ?3",
+            params![name.trim(), current_timestamp() as i64, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_playlist(conn: &Connection, id: i64) -> Result<()> {
+        conn.execute("DELETE FROM playlists WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn list_playlists(conn: &Connection) -> Result<Vec<Playlist>> {
+        let mut stmt = conn.prepare(
+            "SELECT p.id, p.name, p.created_at, p.updated_at, COUNT(i.id)
+             FROM playlists p
+             LEFT JOIN playlist_items i ON i.playlist_id = p.id
+             GROUP BY p.id
+             ORDER BY p.name COLLATE NOCASE ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(Playlist {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                created_at: row.get::<_, i64>(2)? as u64,
+                updated_at: row.get::<_, i64>(3)? as u64,
+                item_count: row.get::<_, i64>(4)?.max(0) as u32,
+            })
+        })?;
+        let mut playlists = Vec::new();
+        for playlist in rows {
+            playlists.push(playlist?);
+        }
+        Ok(playlists)
+    }
+
+    pub fn add_playlist_entry(
+        conn: &Connection,
+        playlist_id: i64,
+        path: &str,
+        title: Option<&str>,
+        duration_ms: u64,
+    ) -> Result<i64> {
+        let next_position: i64 = conn.query_row(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_items WHERE playlist_id = ?1",
+            params![playlist_id],
+            |row| row.get(0),
+        )?;
+        conn.execute(
+            "INSERT INTO playlist_items (playlist_id, position, path, title, duration_ms, added_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                playlist_id,
+                next_position,
+                path,
+                title,
+                duration_ms as i64,
+                current_timestamp() as i64
+            ],
+        )?;
+        conn.execute(
+            "UPDATE playlists SET updated_at = ?1 WHERE id = ?2",
+            params![current_timestamp() as i64, playlist_id],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn list_playlist_entries(
+        conn: &Connection,
+        playlist_id: i64,
+    ) -> Result<Vec<PlaylistEntry>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, playlist_id, position, path, title, duration_ms, added_at
+             FROM playlist_items WHERE playlist_id = ?1 ORDER BY position ASC, id ASC",
+        )?;
+        let rows = stmt.query_map(params![playlist_id], |row| {
+            Ok(PlaylistEntry {
+                id: row.get(0)?,
+                playlist_id: row.get(1)?,
+                position: row.get(2)?,
+                path: row.get(3)?,
+                title: row.get(4)?,
+                duration_ms: row.get::<_, i64>(5)? as u64,
+                added_at: row.get::<_, i64>(6)? as u64,
+            })
+        })?;
+        let mut entries = Vec::new();
+        for entry in rows {
+            entries.push(entry?);
+        }
+        Ok(entries)
+    }
+
+    pub fn remove_playlist_entry(conn: &Connection, playlist_id: i64, entry_id: i64) -> Result<()> {
+        conn.execute(
+            "DELETE FROM playlist_items WHERE playlist_id = ?1 AND id = ?2",
+            params![playlist_id, entry_id],
+        )?;
+        Self::renumber_playlist(conn, playlist_id)?;
+        Ok(())
+    }
+
+    pub fn reorder_playlist_entry(
+        conn: &Connection,
+        playlist_id: i64,
+        entry_id: i64,
+        new_position: usize,
+    ) -> Result<()> {
+        let mut ids: Vec<i64> = Self::list_playlist_entries(conn, playlist_id)?
+            .into_iter()
+            .map(|entry| entry.id)
+            .collect();
+        let Some(index) = ids.iter().position(|id| *id == entry_id) else {
+            return Ok(());
+        };
+        let id = ids.remove(index);
+        let target = new_position.min(ids.len());
+        ids.insert(target, id);
+        for (position, id) in ids.iter().enumerate() {
+            conn.execute(
+                "UPDATE playlist_items SET position = ?1 WHERE playlist_id = ?2 AND id = ?3",
+                params![position as i64, playlist_id, id],
+            )?;
+        }
+        conn.execute(
+            "UPDATE playlists SET updated_at = ?1 WHERE id = ?2",
+            params![current_timestamp() as i64, playlist_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_playlist(conn: &Connection, playlist_id: i64) -> Result<()> {
+        conn.execute(
+            "DELETE FROM playlist_items WHERE playlist_id = ?1",
+            params![playlist_id],
+        )?;
+        conn.execute(
+            "UPDATE playlists SET updated_at = ?1 WHERE id = ?2",
+            params![current_timestamp() as i64, playlist_id],
+        )?;
+        Ok(())
+    }
+
+    fn renumber_playlist(conn: &Connection, playlist_id: i64) -> Result<()> {
+        let ids: Vec<i64> = Self::list_playlist_entries(conn, playlist_id)?
+            .into_iter()
+            .map(|entry| entry.id)
+            .collect();
+        for (position, id) in ids.iter().enumerate() {
+            conn.execute(
+                "UPDATE playlist_items SET position = ?1 WHERE playlist_id = ?2 AND id = ?3",
+                params![position as i64, playlist_id, id],
+            )?;
+        }
+        conn.execute(
+            "UPDATE playlists SET updated_at = ?1 WHERE id = ?2",
+            params![current_timestamp() as i64, playlist_id],
+        )?;
+        Ok(())
+    }
+
+    // -------------------------------------------------------------------------
     // Tags
     // -------------------------------------------------------------------------
 
@@ -701,6 +966,37 @@ impl Repository {
         Ok(())
     }
 
+    pub fn find_connection_by_endpoint(
+        conn: &Connection,
+        protocol: &str,
+        host: &str,
+        port: u16,
+        remote_path: &str,
+    ) -> Result<Option<NetworkConnection>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, protocol, host, port, remote_path, auth_type, credential_ref, is_anonymous, auto_connect, last_connected_at
+             FROM network_connections
+             WHERE LOWER(protocol) = LOWER(?1) AND LOWER(host) = LOWER(?2) AND port = ?3 AND remote_path = ?4
+             LIMIT 1",
+        )?;
+        stmt.query_row(params![protocol, host, port as i64, remote_path], |row| {
+            Ok(NetworkConnection {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                protocol: row.get(2)?,
+                host: row.get(3)?,
+                port: row.get::<_, i64>(4)? as u16,
+                remote_path: row.get(5)?,
+                auth_type: row.get(6)?,
+                credential_ref: row.get(7)?,
+                is_anonymous: row.get::<_, i32>(8)? != 0,
+                auto_connect: row.get::<_, i32>(9)? != 0,
+                last_connected_at: row.get::<_, i64>(10)? as u64,
+            })
+        })
+        .optional()
+    }
+
     // -------------------------------------------------------------------------
     // Complex Library Query & Filter (Joined, Zero N+1 Queries)
     // -------------------------------------------------------------------------
@@ -716,15 +1012,23 @@ impl Repository {
         let mut query_params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 
         if let Some(ref q) = filter.search_query {
-            let pattern = format!("%{}%", q.trim());
-            where_clauses.push(
-                "(mi.file_name LIKE ? OR mm.title LIKE ? OR mm.artist LIKE ? OR mm.album LIKE ? OR mm.genre LIKE ?)"
-            );
-            query_params.push(Box::new(pattern.clone()));
-            query_params.push(Box::new(pattern.clone()));
-            query_params.push(Box::new(pattern.clone()));
-            query_params.push(Box::new(pattern.clone()));
-            query_params.push(Box::new(pattern));
+            let sanitized = crate::search::sanitize_fts5_query(q);
+            if !sanitized.is_empty() {
+                where_clauses.push(
+                    "mi.id IN (SELECT rowid FROM media_items_fts WHERE media_items_fts MATCH ?)",
+                );
+                query_params.push(Box::new(sanitized));
+            } else if !q.trim().is_empty() {
+                let pattern = format!("%{}%", q.trim());
+                where_clauses.push(
+                    "(mi.file_name LIKE ? OR mm.title LIKE ? OR mm.artist LIKE ? OR mm.album LIKE ? OR mm.genre LIKE ?)"
+                );
+                query_params.push(Box::new(pattern.clone()));
+                query_params.push(Box::new(pattern.clone()));
+                query_params.push(Box::new(pattern.clone()));
+                query_params.push(Box::new(pattern.clone()));
+                query_params.push(Box::new(pattern));
+            }
         }
 
         if let Some(media_type) = filter.media_type {
@@ -787,15 +1091,27 @@ impl Repository {
             SortDirection::Descending => "DESC",
         };
 
-        // 1. Count query
+        // 1. Count query with only necessary joins
+        let needs_mm = where_sql.contains("mm.");
+        let needs_fav = where_sql.contains("fav.");
+        let needs_ci = where_sql.contains("ci.");
+
+        let mut count_joins = String::new();
+        if needs_mm {
+            count_joins.push_str(" LEFT JOIN media_metadata mm ON mi.id = mm.media_id");
+        }
+        if needs_fav {
+            count_joins.push_str(" LEFT JOIN favourites fav ON mi.id = fav.media_id");
+        }
+        if needs_ci {
+            count_joins.push_str(" LEFT JOIN collection_items ci ON mi.id = ci.media_id");
+        }
+
         let count_sql = format!(
             "SELECT COUNT(DISTINCT mi.id)
              FROM media_items mi
-             LEFT JOIN media_metadata mm ON mi.id = mm.media_id
-             LEFT JOIN favourites fav ON mi.id = fav.media_id
-             LEFT JOIN collection_items ci ON mi.id = ci.media_id
-             {}",
-            where_sql
+             {count_joins}
+             {where_sql}"
         );
 
         let param_refs: Vec<&dyn rusqlite::ToSql> =
@@ -810,22 +1126,31 @@ impl Repository {
         )?;
 
         // 2. Select query with pagination
+        let ci_join = if needs_ci {
+            "LEFT JOIN collection_items ci ON mi.id = ci.media_id"
+        } else {
+            ""
+        };
+        let group_by = if needs_ci { "GROUP BY mi.id" } else { "" };
+
         let select_sql = format!(
             "SELECT
                 mi.id, mi.root_id, mi.relative_path, mi.canonical_path, mi.file_name, mi.file_extension, mi.media_type, mi.file_size, mi.modified_time, mi.added_time, mi.last_scanned_at, mi.availability_state, mi.metadata_status,
                 mm.title, mm.original_title, mm.description, mm.genre, mm.release_year, mm.duration_ms, mm.overall_bitrate, mm.container, mm.video_codec, mm.audio_codec, mm.width, mm.height, mm.fps, mm.hdr_type, mm.audio_channels, mm.sample_rate, mm.bit_depth, mm.artist, mm.album, mm.album_artist, mm.track_number, mm.disc_number,
                 ac.file_path,
-                CASE WHEN fav.media_id IS NOT NULL THEN 1 ELSE 0 END as is_fav
+                CASE WHEN fav.media_id IS NOT NULL THEN 1 ELSE 0 END as is_fav,
+                COALESCE(ws.is_watched, 0)
              FROM media_items mi
              LEFT JOIN media_metadata mm ON mi.id = mm.media_id
              LEFT JOIN artwork_cache ac ON mi.id = ac.media_id
+             LEFT JOIN media_watch_state ws ON mi.id = ws.media_id
              LEFT JOIN favourites fav ON mi.id = fav.media_id
-             LEFT JOIN collection_items ci ON mi.id = ci.media_id
-             {}
-             GROUP BY mi.id
+             {ci_join}
+             {where_sql}
+             {group_by}
              ORDER BY {} {}
              LIMIT ? OFFSET ?",
-            where_sql, sort_column, dir_str
+            sort_column, dir_str
         );
 
         let mut final_params = query_params;
@@ -889,12 +1214,14 @@ impl Repository {
 
             let thumbnail_path: Option<String> = row.get(35)?;
             let is_favourite: bool = row.get::<_, i32>(36)? != 0;
+            let is_watched: bool = row.get::<_, i32>(37)? != 0;
 
             Ok(LibraryItemView {
                 item,
                 metadata,
                 thumbnail_path,
                 is_favourite,
+                is_watched,
                 tags: Vec::new(), // Populated if needed
             })
         })?;
@@ -1105,5 +1432,629 @@ impl Repository {
             list.push(r?);
         }
         Ok(list)
+    }
+
+    // -------------------------------------------------------------------------
+    // Persistent Active Playback Queue
+    // -------------------------------------------------------------------------
+
+    pub fn save_active_queue(conn: &mut Connection, items: &[ActiveQueueEntry]) -> Result<()> {
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM active_playback_queue", [])?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO active_playback_queue (position, path, title, duration_ms, is_current)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?;
+            for item in items {
+                stmt.execute(params![
+                    item.position as i64,
+                    item.path,
+                    item.title,
+                    item.duration_ms as i64,
+                    item.is_current as i32,
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn load_active_queue(conn: &Connection) -> Result<Vec<ActiveQueueEntry>> {
+        let mut stmt = conn.prepare(
+            "SELECT position, path, title, duration_ms, is_current
+             FROM active_playback_queue
+             ORDER BY position ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(ActiveQueueEntry {
+                position: row.get::<_, i64>(0)? as usize,
+                path: row.get(1)?,
+                title: row.get(2)?,
+                duration_ms: row.get::<_, i64>(3)? as u64,
+                is_current: row.get::<_, i32>(4)? != 0,
+            })
+        })?;
+
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
+    }
+
+    pub fn clear_active_queue(conn: &Connection) -> Result<()> {
+        conn.execute("DELETE FROM active_playback_queue", [])?;
+        Ok(())
+    }
+
+    // -------------------------------------------------------------------------
+    // Smart Collections (Phase E3.1)
+    // -------------------------------------------------------------------------
+
+    pub fn create_smart_collection(conn: &Connection, sc: &SmartCollection) -> Result<i64> {
+        let rules_json = serde_json::to_string(&sc.rules)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+        let now = current_timestamp() as i64;
+
+        conn.execute(
+            "INSERT INTO smart_collections (name, description, icon, rule_definition, combination_mode, sort_field, sort_direction, display_order, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                sc.name,
+                sc.description,
+                sc.icon,
+                rules_json,
+                sc.combination_mode.as_str(),
+                sc.sort_field,
+                sc.sort_direction,
+                sc.display_order,
+                now,
+                now,
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn get_smart_collection_by_id(
+        conn: &Connection,
+        id: i64,
+    ) -> Result<Option<SmartCollection>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, icon, rule_definition, combination_mode, sort_field, sort_direction, display_order, created_at, updated_at
+             FROM smart_collections WHERE id = ?1",
+        )?;
+        stmt.query_row(params![id], |row| {
+            let rules_raw: String = row.get(4)?;
+            let rules: RuleDefinition = serde_json::from_str(&rules_raw).unwrap_or_default();
+            let mode_str: String = row.get(5)?;
+            Ok(SmartCollection {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                description: row.get(2)?,
+                icon: row.get(3)?,
+                rules,
+                combination_mode: RuleCombinationMode::parse(&mode_str),
+                sort_field: row.get(6)?,
+                sort_direction: row.get(7)?,
+                display_order: row.get(8)?,
+                created_at: row.get(9)?,
+                updated_at: row.get(10)?,
+            })
+        })
+        .optional()
+    }
+
+    pub fn get_smart_collection_by_name(
+        conn: &Connection,
+        name: &str,
+    ) -> Result<Option<SmartCollection>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, icon, rule_definition, combination_mode, sort_field, sort_direction, display_order, created_at, updated_at
+             FROM smart_collections WHERE name = ?1",
+        )?;
+        stmt.query_row(params![name], |row| {
+            let rules_raw: String = row.get(4)?;
+            let rules: RuleDefinition = serde_json::from_str(&rules_raw).unwrap_or_default();
+            let mode_str: String = row.get(5)?;
+            Ok(SmartCollection {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                description: row.get(2)?,
+                icon: row.get(3)?,
+                rules,
+                combination_mode: RuleCombinationMode::parse(&mode_str),
+                sort_field: row.get(6)?,
+                sort_direction: row.get(7)?,
+                display_order: row.get(8)?,
+                created_at: row.get(9)?,
+                updated_at: row.get(10)?,
+            })
+        })
+        .optional()
+    }
+
+    pub fn update_smart_collection(conn: &Connection, sc: &SmartCollection) -> Result<()> {
+        let rules_json = serde_json::to_string(&sc.rules)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+        let now = current_timestamp() as i64;
+
+        conn.execute(
+            "UPDATE smart_collections SET
+                name = ?1,
+                description = ?2,
+                icon = ?3,
+                rule_definition = ?4,
+                combination_mode = ?5,
+                sort_field = ?6,
+                sort_direction = ?7,
+                display_order = ?8,
+                updated_at = ?9
+             WHERE id = ?10",
+            params![
+                sc.name,
+                sc.description,
+                sc.icon,
+                rules_json,
+                sc.combination_mode.as_str(),
+                sc.sort_field,
+                sc.sort_direction,
+                sc.display_order,
+                now,
+                sc.id,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_smart_collection(conn: &Connection, id: i64) -> Result<()> {
+        conn.execute("DELETE FROM smart_collections WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn list_smart_collections(conn: &Connection) -> Result<Vec<SmartCollection>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, icon, rule_definition, combination_mode, sort_field, sort_direction, display_order, created_at, updated_at
+             FROM smart_collections ORDER BY display_order ASC, name ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let rules_raw: String = row.get(4)?;
+            let rules: RuleDefinition = serde_json::from_str(&rules_raw).unwrap_or_default();
+            let mode_str: String = row.get(5)?;
+            Ok(SmartCollection {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                description: row.get(2)?,
+                icon: row.get(3)?,
+                rules,
+                combination_mode: RuleCombinationMode::parse(&mode_str),
+                sort_field: row.get(6)?,
+                sort_direction: row.get(7)?,
+                display_order: row.get(8)?,
+                created_at: row.get(9)?,
+                updated_at: row.get(10)?,
+            })
+        })?;
+
+        let mut list = Vec::new();
+        for r in rows {
+            list.push(r?);
+        }
+        Ok(list)
+    }
+
+    pub fn count_smart_collection_items(conn: &Connection, sc: &SmartCollection) -> Result<u64> {
+        let compiled = compile_smart_rules(&sc.rules)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+
+        let count_sql = format!(
+            "SELECT COUNT(DISTINCT mi.id)
+             FROM media_items mi
+             LEFT JOIN media_metadata mm ON mi.id = mm.media_id
+             LEFT JOIN media_watch_state ws ON mi.id = ws.media_id
+             LEFT JOIN favourites fav ON mi.id = fav.media_id
+             WHERE {}",
+            compiled.where_clause
+        );
+
+        let param_refs: Vec<&dyn rusqlite::ToSql> =
+            compiled.params.iter().map(|p| p.as_ref()).collect();
+
+        let count: i64 =
+            conn.query_row(&count_sql, rusqlite::params_from_iter(param_refs), |row| {
+                row.get(0)
+            })?;
+        Ok(count as u64)
+    }
+
+    pub fn query_smart_collection_items(
+        conn: &Connection,
+        sc: &SmartCollection,
+        pagination: Pagination,
+    ) -> Result<(Vec<LibraryItemView>, u64)> {
+        let compiled = compile_smart_rules(&sc.rules)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(e.into()))?;
+
+        let count_sql = format!(
+            "SELECT COUNT(DISTINCT mi.id)
+             FROM media_items mi
+             LEFT JOIN media_metadata mm ON mi.id = mm.media_id
+             LEFT JOIN media_watch_state ws ON mi.id = ws.media_id
+             LEFT JOIN favourites fav ON mi.id = fav.media_id
+             WHERE {}",
+            compiled.where_clause
+        );
+
+        let param_refs: Vec<&dyn rusqlite::ToSql> =
+            compiled.params.iter().map(|p| p.as_ref()).collect();
+
+        let total_count: u64 = conn.query_row(
+            &count_sql,
+            rusqlite::params_from_iter(param_refs.iter().copied()),
+            |row| {
+                let count: i64 = row.get(0)?;
+                Ok(count as u64)
+            },
+        )?;
+
+        let sort_column = sc
+            .sort_field
+            .as_deref()
+            .unwrap_or("COALESCE(mm.title, mi.file_name)");
+        let sort_dir = sc.sort_direction.as_deref().unwrap_or("ASC");
+
+        let select_sql = format!(
+            "SELECT
+                mi.id, mi.root_id, mi.relative_path, mi.canonical_path, mi.file_name, mi.file_extension, mi.media_type, mi.file_size, mi.modified_time, mi.added_time, mi.last_scanned_at, mi.availability_state, mi.metadata_status,
+                mm.title, mm.original_title, mm.description, mm.genre, mm.release_year, mm.duration_ms, mm.overall_bitrate, mm.container, mm.video_codec, mm.audio_codec, mm.width, mm.height, mm.fps, mm.hdr_type, mm.audio_channels, mm.sample_rate, mm.bit_depth, mm.artist, mm.album, mm.album_artist, mm.track_number, mm.disc_number,
+                ac.file_path,
+                CASE WHEN fav.media_id IS NOT NULL THEN 1 ELSE 0 END as is_fav,
+                COALESCE(ws.is_watched, 0)
+             FROM media_items mi
+             LEFT JOIN media_metadata mm ON mi.id = mm.media_id
+             LEFT JOIN artwork_cache ac ON mi.id = ac.media_id
+             LEFT JOIN media_watch_state ws ON mi.id = ws.media_id
+             LEFT JOIN favourites fav ON mi.id = fav.media_id
+             WHERE {}
+             GROUP BY mi.id
+             ORDER BY {} {}
+             LIMIT ? OFFSET ?",
+            compiled.where_clause, sort_column, sort_dir
+        );
+
+        let mut final_params = compiled.params;
+        final_params.push(Box::new(pagination.limit as i64));
+        final_params.push(Box::new(pagination.offset as i64));
+        let final_refs: Vec<&dyn rusqlite::ToSql> =
+            final_params.iter().map(|p| p.as_ref()).collect();
+
+        let mut stmt = conn.prepare(&select_sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(final_refs), |row| {
+            let media_type_str: String = row.get(6)?;
+            let avail_str: String = row.get(11)?;
+            let meta_status_str: String = row.get(12)?;
+
+            let item = MediaItem {
+                id: row.get(0)?,
+                root_id: row.get(1)?,
+                relative_path: row.get(2)?,
+                canonical_path: row.get(3)?,
+                file_name: row.get(4)?,
+                file_extension: row.get(5)?,
+                media_type: MediaType::parse(&media_type_str),
+                file_size: row.get::<_, i64>(7)? as u64,
+                modified_time: row.get::<_, i64>(8)? as u64,
+                added_time: row.get::<_, i64>(9)? as u64,
+                last_scanned_at: row.get::<_, i64>(10)? as u64,
+                availability_state: AvailabilityState::parse(&avail_str),
+                metadata_status: MetadataStatus::parse(&meta_status_str),
+            };
+
+            let title: Option<String> = row.get(13)?;
+            let metadata = if title.is_some() || row.get::<_, Option<i64>>(18)?.is_some() {
+                Some(MediaMetadata {
+                    media_id: item.id,
+                    title,
+                    original_title: row.get(14)?,
+                    description: row.get(15)?,
+                    genre: row.get(16)?,
+                    release_year: row.get(17)?,
+                    duration_ms: row.get::<_, Option<i64>>(18)?.unwrap_or(0) as u64,
+                    overall_bitrate: row.get::<_, Option<i64>>(19)?.unwrap_or(0) as u64,
+                    container: row.get(20)?,
+                    video_codec: row.get(21)?,
+                    audio_codec: row.get(22)?,
+                    width: row.get::<_, Option<i64>>(23)?.unwrap_or(0) as u32,
+                    height: row.get::<_, Option<i64>>(24)?.unwrap_or(0) as u32,
+                    fps: row.get::<_, Option<f64>>(25)?.unwrap_or(0.0),
+                    hdr_type: row.get(26)?,
+                    audio_channels: row.get::<_, Option<i64>>(27)?.unwrap_or(0) as u32,
+                    sample_rate: row.get::<_, Option<i64>>(28)?.unwrap_or(0) as u32,
+                    bit_depth: row.get::<_, Option<i64>>(29)?.unwrap_or(0) as u32,
+                    artist: row.get(30)?,
+                    album: row.get(31)?,
+                    album_artist: row.get(32)?,
+                    track_number: row.get(33)?,
+                    disc_number: row.get(34)?,
+                })
+            } else {
+                None
+            };
+
+            let thumbnail_path: Option<String> = row.get(35)?;
+            let is_favourite: bool = row.get::<_, i32>(36)? != 0;
+            let is_watched: bool = row.get::<_, i32>(37)? != 0;
+
+            Ok(LibraryItemView {
+                item,
+                metadata,
+                thumbnail_path,
+                is_favourite,
+                is_watched,
+                tags: Vec::new(),
+            })
+        })?;
+
+        let mut items = Vec::new();
+        for r in rows {
+            items.push(r?);
+        }
+        Ok((items, total_count))
+    }
+
+    // -------------------------------------------------------------------------
+    // Batch Metadata Updates (Phase E3.2)
+    // -------------------------------------------------------------------------
+
+    pub fn batch_update_metadata(
+        conn: &mut Connection,
+        media_ids: &[i64],
+        request: &BatchMetadataRequest,
+    ) -> Result<BatchUpdateResult> {
+        let tx = conn.transaction()?;
+        let res = execute_batch_metadata_update(&tx, media_ids, request)?;
+        tx.commit()?;
+        Ok(res)
+    }
+
+    // -------------------------------------------------------------------------
+    // Missing Media Integrity, Relinking & Cleanup (Phase E3.3)
+    // -------------------------------------------------------------------------
+
+    pub fn scan_library_integrity(
+        conn: &Connection,
+        cancel_flag: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    ) -> Result<IntegrityScanProgress> {
+        super::integrity::scan_library_integrity(conn, cancel_flag)
+    }
+
+    pub fn relink_media_item(
+        conn: &Connection,
+        media_id: i64,
+        replacement_path: &std::path::Path,
+    ) -> std::result::Result<MediaItem, String> {
+        super::integrity::relink_media_item(conn, media_id, replacement_path)
+    }
+
+    pub fn generate_cleanup_preview(conn: &Connection) -> Result<CleanupPreview> {
+        super::integrity::generate_cleanup_preview(conn)
+    }
+
+    pub fn get_unavailable_media_items(conn: &Connection) -> Result<Vec<LibraryItemView>> {
+        super::integrity::query_missing_media_items(conn)
+    }
+
+    pub fn execute_catalog_cleanup(
+        conn: &mut Connection,
+        preview: &CleanupPreview,
+    ) -> Result<usize> {
+        let tx = conn.transaction()?;
+        let removed = super::integrity::execute_catalog_cleanup(&tx, preview)?;
+        tx.commit()?;
+        Ok(removed)
+    }
+
+    // -------------------------------------------------------------------------
+    // User Playback Profiles (Phase E7)
+    // -------------------------------------------------------------------------
+
+    pub fn insert_profile(conn: &Connection, profile: &PlaybackProfile) -> Result<i64> {
+        conn.execute(
+            "INSERT INTO profiles (
+                name, description, is_active, volume, audio_delay_ms,
+                equalizer_preset, equalizer_bands, loudness_target,
+                sub_font_size, sub_color, sub_bold, shader_preset,
+                settings_json, created_at, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+            rusqlite::params![
+                profile.name,
+                profile.description,
+                if profile.is_active { 1 } else { 0 },
+                profile.volume,
+                profile.audio_delay_ms,
+                profile.equalizer_preset,
+                profile.equalizer_bands,
+                profile.loudness_target,
+                profile.sub_font_size,
+                profile.sub_color,
+                if profile.sub_bold { 1 } else { 0 },
+                profile.shader_preset,
+                profile.settings_json,
+                profile.created_at,
+                profile.updated_at,
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn get_profile_by_id(conn: &Connection, id: i64) -> Result<Option<PlaybackProfile>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, is_active, volume, audio_delay_ms,
+                    equalizer_preset, equalizer_bands, loudness_target,
+                    sub_font_size, sub_color, sub_bold, shader_preset,
+                    settings_json, created_at, updated_at
+             FROM profiles WHERE id = ?1",
+        )?;
+
+        let mut rows = stmt.query(rusqlite::params![id])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(Self::row_to_profile(row)?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn get_profile_by_name(conn: &Connection, name: &str) -> Result<Option<PlaybackProfile>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, is_active, volume, audio_delay_ms,
+                    equalizer_preset, equalizer_bands, loudness_target,
+                    sub_font_size, sub_color, sub_bold, shader_preset,
+                    settings_json, created_at, updated_at
+             FROM profiles WHERE name = ?1",
+        )?;
+
+        let mut rows = stmt.query(rusqlite::params![name])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(Self::row_to_profile(row)?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn get_active_profile(conn: &Connection) -> Result<Option<PlaybackProfile>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, is_active, volume, audio_delay_ms,
+                    equalizer_preset, equalizer_bands, loudness_target,
+                    sub_font_size, sub_color, sub_bold, shader_preset,
+                    settings_json, created_at, updated_at
+             FROM profiles WHERE is_active = 1
+             ORDER BY id ASC LIMIT 1",
+        )?;
+
+        let mut rows = stmt.query([])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(Self::row_to_profile(row)?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn list_profiles(conn: &Connection) -> Result<Vec<PlaybackProfile>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, name, description, is_active, volume, audio_delay_ms,
+                    equalizer_preset, equalizer_bands, loudness_target,
+                    sub_font_size, sub_color, sub_bold, shader_preset,
+                    settings_json, created_at, updated_at
+             FROM profiles ORDER BY id ASC",
+        )?;
+
+        let profile_iter = stmt.query_map([], Self::row_to_profile)?;
+        let mut list = Vec::new();
+        for p in profile_iter {
+            list.push(p?);
+        }
+        Ok(list)
+    }
+
+    pub fn set_active_profile(conn: &mut Connection, id: i64) -> Result<()> {
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM profiles WHERE id = ?1)",
+            rusqlite::params![id],
+            |row| row.get(0),
+        )?;
+        if !exists {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        tx.execute("UPDATE profiles SET is_active = 0", [])?;
+        let affected = tx.execute(
+            "UPDATE profiles SET is_active = 1 WHERE id = ?1",
+            rusqlite::params![id],
+        )?;
+        if affected == 0 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn update_profile(conn: &Connection, profile: &PlaybackProfile) -> Result<()> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs() as i64;
+
+        conn.execute(
+            "UPDATE profiles SET
+                name = ?1,
+                description = ?2,
+                volume = ?3,
+                audio_delay_ms = ?4,
+                equalizer_preset = ?5,
+                equalizer_bands = ?6,
+                loudness_target = ?7,
+                sub_font_size = ?8,
+                sub_color = ?9,
+                sub_bold = ?10,
+                shader_preset = ?11,
+                settings_json = ?12,
+                updated_at = ?13
+             WHERE id = ?14",
+            rusqlite::params![
+                profile.name,
+                profile.description,
+                profile.volume,
+                profile.audio_delay_ms,
+                profile.equalizer_preset,
+                profile.equalizer_bands,
+                profile.loudness_target,
+                profile.sub_font_size,
+                profile.sub_color,
+                if profile.sub_bold { 1 } else { 0 },
+                profile.shader_preset,
+                profile.settings_json,
+                now,
+                profile.id,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_profile(conn: &Connection, id: i64) -> Result<bool> {
+        let is_default: bool = conn
+            .query_row(
+                "SELECT (name = 'Default' OR id = 1) FROM profiles WHERE id = ?1",
+                rusqlite::params![id],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+
+        if is_default {
+            return Ok(false);
+        }
+
+        let affected = conn.execute("DELETE FROM profiles WHERE id = ?1", rusqlite::params![id])?;
+        Ok(affected > 0)
+    }
+
+    fn row_to_profile(row: &rusqlite::Row) -> Result<PlaybackProfile> {
+        Ok(PlaybackProfile {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            description: row.get(2)?,
+            is_active: row.get::<_, i64>(3)? != 0,
+            volume: row.get(4)?,
+            audio_delay_ms: row.get(5)?,
+            equalizer_preset: row.get(6)?,
+            equalizer_bands: row.get(7)?,
+            loudness_target: row.get(8)?,
+            sub_font_size: row.get(9)?,
+            sub_color: row.get(10)?,
+            sub_bold: row.get::<_, i64>(11)? != 0,
+            shader_preset: row.get(12)?,
+            settings_json: row.get(13)?,
+            created_at: row.get(14)?,
+            updated_at: row.get(15)?,
+        })
     }
 }

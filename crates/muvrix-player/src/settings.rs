@@ -3,15 +3,115 @@
 
 use crate::equalizer::{AudioDeviceInfo, EqualizerSettings};
 use crate::shader::{Anime4KPreset, ShaderQuality, VideoAdjustmentSettings};
+use crate::track::SubtitleStyling;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub const CURRENT_SETTINGS_VERSION: u32 = 1;
+pub const CURRENT_SETTINGS_VERSION: u32 = 2;
 
 fn default_volume() -> f64 {
     100.0
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_audio_boost_cap() -> i32 {
+    30
+}
+
+fn default_stream_buffer_mb() -> u32 {
+    150
+}
+
+fn default_stream_back_buffer_mb() -> u32 {
+    50
+}
+
+fn default_stream_readahead_secs() -> u32 {
+    10
+}
+
+fn default_stream_max_retries() -> u32 {
+    5
+}
+
+/// Audio channel routing mode for the playback engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioChannelsSetting {
+    #[default]
+    Auto,
+    AutoSafe,
+    Mono,
+    Stereo,
+    ReverseStereo,
+}
+
+impl AudioChannelsSetting {
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::AutoSafe => "Auto Safe",
+            Self::Mono => "Mono",
+            Self::Stereo => "Stereo",
+            Self::ReverseStereo => "Reversed Stereo",
+        }
+    }
+
+    pub fn description(&self) -> &'static str {
+        match self {
+            Self::Auto => "Allow playback engine to determine appropriate channel configuration.",
+            Self::AutoSafe => "Use a safe automatic channel configuration avoiding exotic layouts.",
+            Self::Mono => "Downmix audio stream into a single mono channel.",
+            Self::Stereo => "Downmix audio stream into standard 2-channel stereo.",
+            Self::ReverseStereo => {
+                "Swap left and right audio channels for inverted speaker/headphone setups."
+            }
+        }
+    }
+
+    pub fn mpv_channels_option(&self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::AutoSafe => "auto-safe",
+            Self::Mono => "mono",
+            Self::Stereo => "stereo",
+            Self::ReverseStereo => "stereo",
+        }
+    }
+
+    pub fn needs_pan_filter(&self) -> bool {
+        matches!(self, Self::ReverseStereo)
+    }
+}
+
+/// Application appearance mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemeMode {
+    #[default]
+    Obsidian,
+    Dark,
+    Light,
+    Amoled,
+}
+
+/// Accent color used by the shell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccentColor {
+    #[default]
+    Lime,
+    Blue,
+    Purple,
+    Teal,
+    Green,
+    Orange,
+    Red,
 }
 
 /// Top-level persisted multimedia and engine configuration.
@@ -25,6 +125,36 @@ pub struct PersistedMediaSettings {
     pub selected_audio_device: String,
     #[serde(default = "default_volume")]
     pub volume: f64,
+    #[serde(default)]
+    pub subtitle_styling: SubtitleStyling,
+    #[serde(default)]
+    pub theme_mode: ThemeMode,
+    #[serde(default)]
+    pub accent_color: AccentColor,
+    #[serde(default)]
+    pub audio_channels: AudioChannelsSetting,
+    #[serde(default)]
+    pub volume_normalization: bool,
+    #[serde(default = "default_true")]
+    pub audio_pitch_correction: bool,
+    #[serde(default)]
+    pub preferred_audio_languages: String,
+    #[serde(default)]
+    pub default_audio_delay_ms: i32,
+    #[serde(default = "default_audio_boost_cap")]
+    pub volume_boost_cap: i32,
+    #[serde(default = "default_true")]
+    pub background_audio: bool,
+    #[serde(default)]
+    pub verbose_logging: bool,
+    #[serde(default = "default_stream_buffer_mb")]
+    pub stream_buffer_mb: u32,
+    #[serde(default = "default_stream_back_buffer_mb")]
+    pub stream_back_buffer_mb: u32,
+    #[serde(default = "default_stream_readahead_secs")]
+    pub stream_readahead_secs: u32,
+    #[serde(default = "default_stream_max_retries")]
+    pub stream_max_retries: u32,
 }
 
 impl Default for PersistedMediaSettings {
@@ -37,6 +167,21 @@ impl Default for PersistedMediaSettings {
             equalizer: EqualizerSettings::default(),
             selected_audio_device: "auto".to_string(),
             volume: 100.0,
+            subtitle_styling: SubtitleStyling::default(),
+            theme_mode: ThemeMode::Obsidian,
+            accent_color: AccentColor::Lime,
+            audio_channels: AudioChannelsSetting::default(),
+            volume_normalization: false,
+            audio_pitch_correction: true,
+            preferred_audio_languages: String::new(),
+            default_audio_delay_ms: 0,
+            volume_boost_cap: 30,
+            background_audio: true,
+            verbose_logging: false,
+            stream_buffer_mb: 150,
+            stream_back_buffer_mb: 50,
+            stream_readahead_secs: 10,
+            stream_max_retries: 5,
         }
     }
 }

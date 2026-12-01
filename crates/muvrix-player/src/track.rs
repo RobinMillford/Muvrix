@@ -2,6 +2,7 @@
 
 use crate::error::MpvError;
 use crate::handle::MpvHandle;
+use serde::{Deserialize, Serialize};
 
 /// Media track category.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -235,6 +236,20 @@ impl MpvHandle {
         // Secondary subtitle distinct positioning and styling
         let _ = self.set_property("secondary-sub-pos", styling.secondary_pos);
         let _ = self.set_property_string("secondary-sub-ass-override", override_val);
+
+        let _ = self.set_property("sub-speed", styling.sub_speed.clamp(0.5, 2.0));
+        let _ = self.set_property(
+            "sub-shadow-offset",
+            styling.sub_shadow_offset.clamp(0.0, 10.0),
+        );
+        if !styling.shadow_color.trim().is_empty() {
+            let _ = self.set_property_string("sub-shadow-color", &styling.shadow_color);
+        }
+        let _ = self.set_property_string("sub-back-color", &styling.sub_back_color);
+        let _ = self.set_property_string("sub-justify", styling.sub_justify.as_mpv_str());
+        let _ = self.set_property_string("sub-fonts-dir", &styling.sub_fonts_dir);
+        let _ = self.set_property("sub-margin-y", styling.margin_y.clamp(0, 300));
+        let _ = self.set_property("sub-margin-x", styling.margin_x.clamp(0, 300));
         Ok(())
     }
 
@@ -242,10 +257,64 @@ impl MpvHandle {
     pub fn reset_subtitle_styling(&self) -> Result<(), MpvError> {
         self.apply_subtitle_styling(&SubtitleStyling::default())
     }
+
+    /// Extracts embedded lyrics from container metadata tags if available.
+    ///
+    /// Inspects standard container metadata keys across ID3v2 (USLT / lyrics),
+    /// Vorbis comments (LYRICS / UNSYNCEDLYRICS), and MP4 atoms (©lyr).
+    pub fn get_embedded_lyrics(&self) -> Option<String> {
+        // 1. Direct query on standard metadata keys
+        const KEYS: &[&str] = &[
+            "lyrics",
+            "LYRICS",
+            "unsyncedlyrics",
+            "UNSYNCEDLYRICS",
+            "©lyr",
+            "\u{00a9}lyr",
+            "USLT",
+            "lyrics-eng",
+            "lyrics-und",
+        ];
+        for key in KEYS {
+            if let Ok(val) = self.get_property_string(&format!("metadata/by-key/{key}")) {
+                let trimmed = val.trim();
+                if !trimmed.is_empty() {
+                    return Some(val);
+                }
+            }
+        }
+
+        // 2. Scan indexed metadata list if available
+        if let Ok(count) = self.get_property::<i64>("metadata/list/count") {
+            for i in 0..count {
+                if let Ok(key) = self.get_property_string(&format!("metadata/list/{i}/key")) {
+                    let k = key.to_ascii_lowercase();
+                    if k == "lyrics"
+                        || k == "unsyncedlyrics"
+                        || k == "uslt"
+                        || k == "©lyr"
+                        || k.contains("lyric")
+                    {
+                        if let Ok(val) =
+                            self.get_property_string(&format!("metadata/list/{i}/value"))
+                        {
+                            let trimmed = val.trim();
+                            if !trimmed.is_empty() {
+                                return Some(val);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        None
+    }
 }
 
 /// ASS/SSA script styling override policy.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AssOverrideMode {
     /// Strictly preserves all author styling, positioning, signs, and karaoke animations.
     #[default]
@@ -269,8 +338,31 @@ impl AssOverrideMode {
     }
 }
 
+/// Horizontal subtitle justification.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubtitleJustify {
+    #[default]
+    Auto,
+    Left,
+    Center,
+    Right,
+}
+
+impl SubtitleJustify {
+    pub fn as_mpv_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+        }
+    }
+}
+
 /// User-configurable subtitle appearance settings.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SubtitleStyling {
     /// Subtitle font family name.
     pub font: String,
@@ -292,6 +384,22 @@ pub struct SubtitleStyling {
     pub ass_override_mode: AssOverrideMode,
     /// Secondary subtitle vertical position (default 10 = top).
     pub secondary_pos: i64,
+    /// Subtitle rendering speed multiplier (0.5..=2.0).
+    pub sub_speed: f64,
+    /// Subtitle shadow offset in points (0.0..=10.0).
+    pub sub_shadow_offset: f64,
+    /// Subtitle background color (`#RRGGBB` or `#AARRGGBB`).
+    pub sub_back_color: String,
+    /// Horizontal justification mode.
+    pub sub_justify: SubtitleJustify,
+    /// Optional custom fonts directory.
+    pub sub_fonts_dir: String,
+    /// Vertical margin in pixels (0..=300, default 36).
+    pub margin_y: i64,
+    /// Horizontal margin in pixels (0..=300, default 25).
+    pub margin_x: i64,
+    /// Shadow color (hex format `#RRGGBB` or `#AARRGGBB`, default `#80000000`).
+    pub shadow_color: String,
 }
 
 impl Default for SubtitleStyling {
@@ -307,6 +415,14 @@ impl Default for SubtitleStyling {
             ass_override: false,
             ass_override_mode: AssOverrideMode::Preserve,
             secondary_pos: 10,
+            sub_speed: 1.0,
+            sub_shadow_offset: 0.0,
+            sub_back_color: "#00000000".to_string(),
+            sub_justify: SubtitleJustify::Auto,
+            sub_fonts_dir: String::new(),
+            margin_y: 36,
+            margin_x: 25,
+            shadow_color: "#80000000".to_string(),
         }
     }
 }
