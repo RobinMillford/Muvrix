@@ -250,7 +250,6 @@ impl MuvrixApp {
                 );
                 ui.label(
                     RichText::new("FFmpeg Biquad Cascade / libmpv af")
-                        .monospace()
                         .size(11.0)
                         .color(BrandPalette::INFO_BLUE),
                 );

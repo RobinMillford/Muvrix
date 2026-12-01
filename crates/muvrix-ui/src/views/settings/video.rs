@@ -72,7 +72,6 @@ impl MuvrixApp {
                     .count();
                 ui.label(
                     RichText::new(format!("Custom Shaders: {active_custom} active"))
-                        .monospace()
                         .size(11.0)
                         .color(if active_custom > 0 {
                             BrandPalette::GOLD

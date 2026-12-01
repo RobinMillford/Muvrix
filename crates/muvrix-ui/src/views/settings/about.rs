@@ -87,9 +87,7 @@ impl MuvrixApp {
 
                     ui.label("Audio DSP:");
                     ui.label(
-                        RichText::new("FFmpeg Biquad / libmpv af")
-                            .monospace()
-                            .color(BrandPalette::IVORY_TEXT),
+                        RichText::new("FFmpeg Biquad / libmpv af").color(BrandPalette::IVORY_TEXT),
                     );
                     ui.end_row();
 

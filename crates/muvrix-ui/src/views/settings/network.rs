@@ -56,7 +56,6 @@ impl MuvrixApp {
                                             ui.horizontal(|ui| {
                                                 ui.label(
                                                     RichText::new(badge_text)
-                                                        .monospace()
                                                         .size(11.0)
                                                         .color(badge_color),
                                                 );
@@ -87,7 +86,7 @@ impl MuvrixApp {
                                         ui.add_space(4.0);
                                         ui.separator();
                                         ui.horizontal(|ui| {
-                                            ui.label(RichText::new("Path:").monospace().color(BrandPalette::SECONDARY_TEXT));
+                                            ui.label(RichText::new("Path:").color(BrandPalette::SECONDARY_TEXT));
                                             ui.label(RichText::new(&self.browsing_path).monospace().color(Color32::WHITE));
 
                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -792,7 +791,6 @@ impl MuvrixApp {
                     ui.label(RichText::new("Cached Duration:").color(BrandPalette::SECONDARY_TEXT));
                     ui.label(
                         RichText::new(format!("{:.1} s ahead of playhead", cache_duration))
-                            .monospace()
                             .color(Color32::WHITE),
                     );
                     ui.end_row();
