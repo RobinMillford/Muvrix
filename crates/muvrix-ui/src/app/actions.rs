@@ -657,19 +657,19 @@ impl MuvrixApp {
                 if *self.controller.state() == PlaybackState::Ended {
                     let _ = self.controller.seek(0.0, SeekMode::Absolute);
                     let _ = self.controller.play();
-                    self.push_osd("▶ Replaying");
+                    self.push_osd("Replaying");
                     return;
                 }
                 self.toggle_pause();
                 self.push_osd(if self.controller.is_paused() {
                     "⏸ Paused"
                 } else {
-                    "▶ Playing"
+                    "Playing"
                 });
             }
             A::Play => {
                 let _ = self.controller.play();
-                self.push_osd("▶ Playing");
+                self.push_osd("Playing");
             }
             A::Pause => {
                 let _ = self.controller.pause();
@@ -682,7 +682,7 @@ impl MuvrixApp {
                     self.path_input = file.to_string();
                 }
                 let _ = self.controller.stop();
-                self.push_osd("■ Stopped");
+                self.push_osd("Stopped");
             }
             A::NextMedia => {
                 let _ = self.controller.playlist_next();
@@ -730,7 +730,7 @@ impl MuvrixApp {
             A::StopAndRewind => {
                 let _ = self.controller.stop();
                 let _ = self.controller.seek(0.0, SeekMode::Absolute);
-                self.push_osd("■ Stopped");
+                self.push_osd("Stopped");
             }
             A::SpeedSetQuarter
             | A::SpeedSetHalf
@@ -849,14 +849,14 @@ impl MuvrixApp {
                 }
                 let _ = self.controller.toggle_mute();
                 self.push_osd(if self.controller.is_muted() {
-                    "🔇 Muted"
+                    "Muted"
                 } else {
-                    "🔊 Unmuted"
+                    "Unmuted"
                 });
             }
             A::Unmute => {
                 let _ = self.controller.set_mute(false);
-                self.push_osd("🔊 Unmuted");
+                self.push_osd("Unmuted");
             }
             A::RestoreVolume => {
                 if let Some(volume) = self.pre_mute_volume {

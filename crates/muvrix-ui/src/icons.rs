@@ -153,7 +153,7 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
                     painter.line_segment([at(0.75, 0.50), at(0.68, 0.64)], stroke);
                 }
                 Icon::VolumeMuted => {
-                    let red_stroke = Stroke::new(1.8_f32, Color32::from_rgb(240, 80, 80));
+                    let red_stroke = Stroke::new(1.8_f32, BrandPalette::DANGER_RED);
                     painter.line_segment([at(0.65, 0.32), at(0.88, 0.68)], red_stroke);
                     painter.line_segment([at(0.88, 0.32), at(0.65, 0.68)], red_stroke);
                 }
@@ -184,7 +184,7 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
             painter.rect_stroke(back, 1.5_f32, stroke, StrokeKind::Inside);
             // Front window
             let front = Rect::from_min_max(at(0.14, 0.32), at(0.68, 0.86));
-            painter.rect_filled(front, 1.5_f32, Color32::from_rgb(20, 22, 28));
+            painter.rect_filled(front, 1.5_f32, BrandPalette::OBSIDIAN);
             painter.rect_stroke(front, 1.5_f32, stroke, StrokeKind::Inside);
         }
 
@@ -196,7 +196,7 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
             let body = Rect::from_min_max(at(0.12, 0.34), at(0.88, 0.80));
             painter.rect_filled(body, 2.0_f32, color);
             // Inner flap contrast
-            let flap_stroke = Stroke::new(1.4_f32, Color32::from_rgb(20, 22, 28));
+            let flap_stroke = Stroke::new(1.4_f32, BrandPalette::OBSIDIAN);
             painter.line_segment([at(0.14, 0.54), at(0.86, 0.54)], flap_stroke);
         }
 
@@ -292,9 +292,9 @@ pub fn paint_icon(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color3
             let tri = vec![at(0.50, 0.14), at(0.88, 0.84), at(0.12, 0.84)];
             painter.add(Shape::convex_polygon(tri, color, Stroke::NONE));
 
-            let dark_stroke = Stroke::new(1.6_f32, Color32::from_rgb(20, 22, 28));
+            let dark_stroke = Stroke::new(1.6_f32, BrandPalette::OBSIDIAN);
             painter.line_segment([at(0.50, 0.38), at(0.50, 0.62)], dark_stroke);
-            painter.circle_filled(at(0.50, 0.72), 1.2_f32, Color32::from_rgb(20, 22, 28));
+            painter.circle_filled(at(0.50, 0.72), 1.2_f32, BrandPalette::OBSIDIAN);
         }
 
         Icon::Folder => {
@@ -553,26 +553,31 @@ pub fn primary_icon_button(
     if ui.is_rect_visible(rect) {
         let (bg_fill, stroke, icon_color) = if response.is_pointer_button_down_on() {
             (
-                Color32::from_rgb(24, 75, 145),
-                Stroke::new(1.0_f32, Color32::from_rgb(60, 130, 220)),
-                Color32::WHITE,
+                BrandPalette::ELECTRIC_LIME_PRESSED,
+                Stroke::new(1.0_f32, BrandPalette::ELECTRIC_LIME_PRESSED),
+                BrandPalette::OBSIDIAN,
             )
         } else if response.hovered() {
             (
-                Color32::from_rgb(32, 90, 170),
-                Stroke::new(1.0_f32, Color32::from_rgb(90, 160, 255)),
-                Color32::WHITE,
+                BrandPalette::ELECTRIC_LIME_HOVER,
+                Stroke::new(1.0_f32, BrandPalette::ELECTRIC_LIME_HOVER),
+                BrandPalette::OBSIDIAN,
             )
         } else {
             (
-                Color32::from_rgb(25, 65, 125),
-                Stroke::new(1.0_f32, Color32::from_rgb(50, 110, 195)),
-                Color32::from_gray(240),
+                BrandPalette::ELECTRIC_LIME,
+                Stroke::NONE,
+                BrandPalette::OBSIDIAN,
             )
         };
 
-        ui.painter()
-            .rect(rect, 4.0_f32, bg_fill, stroke, StrokeKind::Inside);
+        ui.painter().rect(
+            rect,
+            crate::ui_components::RADIUS_CONTROL,
+            bg_fill,
+            stroke,
+            StrokeKind::Inside,
+        );
 
         let icon_dim = (size.x.min(size.y) * 0.58).clamp(14.0, 22.0);
         let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(icon_dim));
@@ -709,26 +714,31 @@ pub fn primary_icon_button_text(
     if ui.is_rect_visible(rect) {
         let (bg_fill, stroke, fg_color) = if response.is_pointer_button_down_on() {
             (
-                Color32::from_rgb(20, 68, 135),
-                Stroke::new(1.0_f32, Color32::from_rgb(60, 130, 225)),
-                Color32::WHITE,
+                BrandPalette::ELECTRIC_LIME_PRESSED,
+                Stroke::new(1.0_f32, BrandPalette::ELECTRIC_LIME_PRESSED),
+                BrandPalette::OBSIDIAN,
             )
         } else if response.hovered() {
             (
-                Color32::from_rgb(32, 92, 175),
-                Stroke::new(1.0_f32, Color32::from_rgb(95, 165, 255)),
-                Color32::WHITE,
+                BrandPalette::ELECTRIC_LIME_HOVER,
+                Stroke::new(1.0_f32, BrandPalette::ELECTRIC_LIME_HOVER),
+                BrandPalette::OBSIDIAN,
             )
         } else {
             (
-                Color32::from_rgb(26, 75, 148),
-                Stroke::new(1.0_f32, Color32::from_rgb(55, 120, 210)),
-                Color32::from_gray(245),
+                BrandPalette::ELECTRIC_LIME,
+                Stroke::NONE,
+                BrandPalette::OBSIDIAN,
             )
         };
 
-        ui.painter()
-            .rect(rect, 5.0_f32, bg_fill, stroke, StrokeKind::Inside);
+        ui.painter().rect(
+            rect,
+            crate::ui_components::RADIUS_CONTROL,
+            bg_fill,
+            stroke,
+            StrokeKind::Inside,
+        );
 
         let icon_rect = Rect::from_min_size(
             Pos2::new(rect.min.x + padding.x, rect.center().y - icon_dim * 0.5),

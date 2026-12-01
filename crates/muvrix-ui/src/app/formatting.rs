@@ -122,6 +122,6 @@ pub fn format_track_label(track: &TrackInfo) -> String {
     if parts.is_empty() {
         format!("Track {}", track.id)
     } else {
-        format!("Track {}: {}", track.id, parts.join(" · "))
+        format!("Track {}: {}", track.id, parts.join(", "))
     }
 }

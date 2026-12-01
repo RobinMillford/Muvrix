@@ -1788,7 +1788,7 @@ impl MuvrixApp {
                         ui.add_space(8.0);
                         ui.label(
                             RichText::new(
-                                "Mouse: double-click video toggles fullscreen · right-click opens the player menu · wheel changes volume",
+                                "Mouse: double-click video toggles fullscreen, right-click opens the player menu, wheel changes volume",
                             )
                             .size(11.0)
                             .color(BrandPalette::MUTED_TEXT),

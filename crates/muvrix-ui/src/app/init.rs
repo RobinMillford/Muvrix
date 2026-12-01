@@ -753,7 +753,7 @@ impl MuvrixApp {
             } else {
                 String::new()
             },
-            smart_collection_icon_input: "🚀".to_string(),
+            smart_collection_icon_input: String::new(),
             smart_collection_rules: if std::env::var("MUVRIX_OPEN_SMART_COLLECTION_BUILDER").is_ok()
             {
                 vec![
@@ -1469,7 +1469,7 @@ impl MuvrixApp {
                 id: 0,
                 name: "4K Sci-Fi".to_string(),
                 description: "4K resolution sci-fi films".to_string(),
-                icon: Some("🚀".to_string()),
+                icon: None,
                 rules: muvrix_core::database::RuleDefinition {
                     mode: muvrix_core::database::RuleCombinationMode::And,
                     rules: vec![muvrix_core::database::SmartRule::Text {
@@ -1489,7 +1489,7 @@ impl MuvrixApp {
                 id: 0,
                 name: "Lossless Audio".to_string(),
                 description: "FLAC audio tracks".to_string(),
-                icon: Some("🎵".to_string()),
+                icon: None,
                 rules: muvrix_core::database::RuleDefinition {
                     mode: muvrix_core::database::RuleCombinationMode::And,
                     rules: vec![muvrix_core::database::SmartRule::Text {

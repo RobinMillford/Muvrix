@@ -220,9 +220,9 @@ impl MuvrixApp {
                 let mut visuals = egui::Visuals::dark();
                 visuals.panel_fill = BrandPalette::OBSIDIAN;
                 visuals.window_fill = BrandPalette::OBSIDIAN;
-                visuals.extreme_bg_color = Color32::from_rgb(12, 19, 25);
+                visuals.extreme_bg_color = BrandPalette::OBSIDIAN;
                 visuals.faint_bg_color = BrandPalette::ELEVATED_SURFACE;
-                visuals.code_bg_color = Color32::from_rgb(14, 21, 28);
+                visuals.code_bg_color = BrandPalette::SECONDARY_BG;
                 visuals.window_stroke = Stroke::new(1.0_f32, BrandPalette::SLATE_BORDER);
                 visuals.widgets.noninteractive.bg_fill = BrandPalette::ELEVATED_SURFACE;
                 visuals.widgets.noninteractive.bg_stroke =
@@ -241,7 +241,7 @@ impl MuvrixApp {
             }
             ThemeMode::Dark => {
                 let mut visuals = egui::Visuals::dark();
-                visuals.panel_fill = Color32::from_rgb(18, 20, 26);
+                visuals.panel_fill = BrandPalette::OBSIDIAN;
                 visuals
             }
             ThemeMode::Light => egui::Visuals::light(),
@@ -256,15 +256,7 @@ impl MuvrixApp {
                 visuals
             }
         };
-        let accent = match self.accent_color {
-            AccentColor::Lime => BrandPalette::ELECTRIC_LIME,
-            AccentColor::Blue => Color32::from_rgb(60, 150, 245),
-            AccentColor::Purple => Color32::from_rgb(168, 85, 247),
-            AccentColor::Teal => Color32::from_rgb(20, 184, 166),
-            AccentColor::Green => Color32::from_rgb(74, 222, 128),
-            AccentColor::Orange => Color32::from_rgb(249, 115, 22),
-            AccentColor::Red => Color32::from_rgb(239, 68, 68),
-        };
+        let accent = BrandPalette::accent_color(self.accent_color);
         visuals.selection.bg_fill = accent;
         visuals.selection.stroke = Stroke::new(1.0_f32, accent);
         visuals.hyperlink_color = accent;
@@ -281,13 +273,13 @@ impl MuvrixApp {
                     ui.label(
                         RichText::new("Muvrix recovered from an earlier crash. Report:")
                             .strong()
-                            .color(Color32::from_rgb(251, 146, 60)),
+                            .color(BrandPalette::WARN_ORANGE),
                     );
                     ui.label(
                         RichText::new(path.display().to_string())
                             .monospace()
                             .size(11.0)
-                            .color(Color32::from_gray(200)),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
                     if ui.button("Dismiss").clicked() {
                         dismiss = true;
