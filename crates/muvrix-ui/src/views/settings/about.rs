@@ -158,9 +158,9 @@ impl MuvrixApp {
             );
             ui.label(
                 RichText::new(
-                    "GRANTED = confirmed by sandbox policy and reachable, AVAILABLE = resource \
-                     present, permission unconfirmed, DIRECT = unconfined host access, \
-                     DENIED = excluded by policy, UNSUPPORTED / UNKNOWN = not established",
+                    "Granted = confirmed by sandbox policy and reachable, Available = resource \
+                     present, permission unconfirmed, Direct = unconfined host access, \
+                     Denied = excluded by policy, Unsupported / unknown = not established",
                 )
                 .size(10.0)
                 .color(BrandPalette::SECONDARY_TEXT),
