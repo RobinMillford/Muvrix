@@ -17,6 +17,9 @@
 //! NOTE: `QuadRenderer` and `OffscreenFbo` (`muvrix_ui::quad`,
 //! `muvrix_ui::fbo`) are exercised indirectly through `render_engine`.
 
+// `libc::dlopen`/`dlsym` and `libEGL.so.1` do not exist on Windows.
+#![cfg(not(target_os = "windows"))]
+
 use glow::HasContext as _;
 use std::ffi::{c_char, c_int, c_void, CString};
 use std::ptr;
