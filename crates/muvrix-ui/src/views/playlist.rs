@@ -678,7 +678,7 @@ impl MuvrixApp {
                         let row_resp = egui::Frame::NONE
                             .fill(frame_color)
                             .stroke(border_stroke)
-                            .corner_radius(4.0)
+                            .corner_radius(crate::ui_components::RADIUS_CONTROL)
                             .inner_margin(egui::Margin::symmetric(10, 6))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {

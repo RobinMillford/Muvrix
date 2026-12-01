@@ -12,6 +12,7 @@ use crate::icons::{self, Icon};
 /// pills and keycaps use the smaller control radius. No ad-hoc 12/14/16 mix.
 pub const RADIUS_PANEL: f32 = 10.0;
 pub const RADIUS_CONTROL: f32 = 6.0;
+pub const RADIUS_CONTROL_U8: u8 = 6;
 
 // Canonical Design Tokens (re-exported for direct ergonomic access)
 pub const OBSIDIAN: Color32 = BrandPalette::OBSIDIAN;

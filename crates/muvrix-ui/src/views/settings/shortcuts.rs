@@ -1,4 +1,4 @@
-use eframe::egui::{self, CornerRadius, RichText, Stroke};
+use eframe::egui::{self, RichText, Stroke};
 
 use crate::app::actions::{PlayerAction, ShortcutCategory};
 use crate::app::shortcuts::ShortcutProfile;
@@ -14,7 +14,9 @@ impl MuvrixApp {
         egui::Frame::NONE
             .fill(BrandPalette::SLATE_SURFACE)
             .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
-            .corner_radius(CornerRadius::same(8))
+            .corner_radius(egui::CornerRadius::same(
+                crate::ui_components::RADIUS_CONTROL_U8,
+            ))
             .inner_margin(egui::Margin::symmetric(14, 12))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -242,7 +244,9 @@ impl MuvrixApp {
             egui::Frame::NONE
                 .fill(BrandPalette::DANGER_BG)
                 .stroke(Stroke::new(1.0_f32, BrandPalette::DANGER_RED))
-                .corner_radius(CornerRadius::same(6))
+                .corner_radius(egui::CornerRadius::same(
+                    crate::ui_components::RADIUS_CONTROL_U8,
+                ))
                 .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.label(
@@ -365,7 +369,9 @@ impl MuvrixApp {
         egui::Frame::NONE
             .fill(BrandPalette::SLATE_SURFACE)
             .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
-            .corner_radius(CornerRadius::same(8))
+            .corner_radius(egui::CornerRadius::same(
+                crate::ui_components::RADIUS_CONTROL_U8,
+            ))
             .inner_margin(egui::Margin::symmetric(10, 8))
             .show(ui, |ui| {
                 egui::Grid::new("shortcut_manager_grid")

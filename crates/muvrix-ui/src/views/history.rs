@@ -98,7 +98,7 @@ impl MuvrixApp {
                         egui::Frame::NONE
                             .fill(BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 200))
                             .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
-                            .corner_radius(4.0)
+                            .corner_radius(crate::ui_components::RADIUS_CONTROL)
                             .inner_margin(egui::Margin::symmetric(12, 8))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {

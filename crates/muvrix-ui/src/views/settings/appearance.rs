@@ -218,7 +218,7 @@ impl MuvrixApp {
                     egui::Frame::NONE
                         .fill(preview_bg)
                         .stroke(Stroke::new(1.5_f32, preview_border))
-                        .corner_radius(CornerRadius::same(8))
+                        .corner_radius(egui::CornerRadius::same(crate::ui_components::RADIUS_CONTROL_U8))
                         .inner_margin(egui::Margin::symmetric(14, 12))
                         .show(ui, |ui| {
                             ui.label(
@@ -238,7 +238,7 @@ impl MuvrixApp {
                             egui::Frame::NONE
                                 .fill(preview_surf)
                                 .stroke(Stroke::new(1.0_f32, preview_border))
-                                .corner_radius(CornerRadius::same(6))
+                                .corner_radius(egui::CornerRadius::same(crate::ui_components::RADIUS_CONTROL_U8))
                                 .inner_margin(egui::Margin::symmetric(10, 8))
                                 .show(ui, |ui| {
                                     ui.horizontal(|ui| {

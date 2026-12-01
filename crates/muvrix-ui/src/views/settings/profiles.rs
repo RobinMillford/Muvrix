@@ -1,4 +1,4 @@
-use eframe::egui::{self, CornerRadius, RichText, Stroke};
+use eframe::egui::{self, RichText, Stroke};
 
 use crate::app::MuvrixApp;
 use crate::branding::BrandPalette;
@@ -144,7 +144,9 @@ impl MuvrixApp {
             egui::Frame::NONE
                 .fill(bg_fill)
                 .stroke(border_stroke)
-                .corner_radius(CornerRadius::same(6))
+                .corner_radius(egui::CornerRadius::same(
+                    crate::ui_components::RADIUS_CONTROL_U8,
+                ))
                 .inner_margin(egui::Margin::symmetric(14, 10))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {

@@ -378,7 +378,7 @@ impl MuvrixApp {
                                     egui::Frame::new()
                                         .fill(BrandPalette::SLATE_SURFACE)
                                         .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
-                                        .corner_radius(8.0)
+                                        .corner_radius(crate::ui_components::RADIUS_CONTROL)
                                         .inner_margin(egui::Margin::same(10))
                                         .show(ui, |ui| {
                                             let inner_w = (card_width - 24.0).max(120.0);
