@@ -107,6 +107,7 @@ fn populate_synthetic_library(
 }
 
 #[test]
+#[ignore = "heavy scale benchmark (~80s on Windows); run explicitly with --ignored"]
 fn test_large_library_performance_at_scale() {
     let temp_db_dir = std::env::temp_dir().join(format!("muvrix_perf_{}", std::process::id()));
     fs::create_dir_all(&temp_db_dir).expect("create temp dir");
