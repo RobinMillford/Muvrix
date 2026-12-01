@@ -72,13 +72,17 @@ fn test_comprehensive_playback_lifecycle_and_verification() {
     // 5. Pause works
     controller.pause().expect("pause playback");
     assert_eq!(*controller.state(), PlaybackState::Paused);
-    let paused_pos = controller.time_pos();
-    sleep(Duration::from_millis(100));
+    // The pause command is asynchronous; let the engine settle before taking
+    // the baseline, then confirm the position stops advancing (allow ~1 frame).
+    sleep(Duration::from_millis(150));
     controller.poll_events();
-    assert_eq!(
-        controller.time_pos(),
-        paused_pos,
-        "Position must be frozen while paused"
+    let paused_pos = controller.time_pos();
+    sleep(Duration::from_millis(150));
+    controller.poll_events();
+    let frozen_pos = controller.time_pos();
+    assert!(
+        (frozen_pos - paused_pos).abs() <= 0.05,
+        "Position must be frozen while paused: {paused_pos} -> {frozen_pos}"
     );
 
     // 6. Resume works
