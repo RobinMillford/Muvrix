@@ -435,7 +435,11 @@ fn resolve_entry(source: &str, entry: &str) -> M3uResult<String> {
     if is_absolute_url(entry) {
         return Ok(entry.to_string());
     }
-    if Path::new(entry).is_absolute() {
+    // A leading `/` is an absolute (root-relative) path on every platform and
+    // in the M3U format. On Windows `Path::is_absolute()` is false for `/x`
+    // (no drive prefix), so without this check the entry would be re-rooted
+    // under the playlist's drive and fail to round-trip.
+    if entry.starts_with('/') || Path::new(entry).is_absolute() {
         return Ok(entry.to_string());
     }
     if source.starts_with("http://") || source.starts_with("https://") {

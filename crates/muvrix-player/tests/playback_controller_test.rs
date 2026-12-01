@@ -865,6 +865,7 @@ fn test_playback_lifecycle_50_cycles_stress() {
 }
 
 #[test]
+#[ignore = "requires an ffmpeg-generated D2 showcase MKV; run with --ignored on a host with ffmpeg+libx264"]
 fn test_controller_d2_features_with_live_mkv() {
     let path = find_media_path("tests/fixtures/d2_feature_showcase.mkv");
     let mut controller = create_test_controller();
@@ -975,6 +976,7 @@ fn test_controller_d2_features_with_live_mkv() {
 }
 
 #[test]
+#[ignore = "requires an ffmpeg-generated VFR showcase MP4; run with --ignored on a host with ffmpeg+libx264"]
 fn test_controller_d2_external_subtitles_and_vfr() {
     let video_path = find_media_path("tests/fixtures/test_video.mp4");
     let sub_en_path = find_media_path("tests/fixtures/sub_en.srt");

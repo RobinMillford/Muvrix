@@ -245,6 +245,7 @@ fn run_benchmark_for_scale(scale: usize) -> ScaleBenchmarkResult {
 }
 
 #[test]
+#[ignore = "heavy synthetic scale benchmark (~20-30s); run explicitly with --ignored"]
 fn test_synthetic_scale_benchmarks_10k_50k_100k() {
     println!("\n==========================================================================================");
     println!("MUVRIX PHASE E3 — LARGE-LIBRARY SYNTHETIC BENCHMARK RESULTS (10k, 50k, 100k)");
