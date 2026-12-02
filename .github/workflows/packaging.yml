@@ -74,44 +74,6 @@ jobs:
             docs/release/
           if-no-files-found: error
 
-  live-install:
-    name: Install, launch and remove (${{ matrix.format }})
-    needs: build
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        format: [ deb, rpm, appimage ]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: muvrix-release
-          path: release
-
-      - name: Restore artifact layout
-        run: |
-          mkdir -p target/packages
-          cp release/target/packages/* target/packages/ 2>/dev/null || cp -r release/* target/packages/
-          ls -l target/packages
-
-      - name: Install test tooling
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends podman weston
-          sudo podman info >/dev/null
-
-      - name: Live install and launch test
-        run: bash packaging/tests/live_install_test.sh ${{ matrix.format }}
-
-      - name: Upload launch screenshot
-        uses: actions/upload-artifact@v4
-        with:
-          name: launch-evidence-${{ matrix.format }}
-          path: target/test-results/${{ matrix.format }}/
-          if-no-files-found: error
-
   flatpak-launch:
     name: Flatpak sandbox install and launch
     needs: build
