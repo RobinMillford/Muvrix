@@ -97,7 +97,7 @@ fi
 #
 # libva is excluded for the same driver-boundary reason and is listed separately
 # because the VA-API driver stack is host-owned.
-DENYLIST_PATTERNS='^(ld-linux.*|libc|libm|libmvec|libresolv|libpthread|librt|libdl|libutil|libnsl|libgcc_s|libz|libssl|libcrypto|libdbus-1|libEGL|libGL|libGLX|libGLdispatch|libOpenGL|libxkbcommon.*|libdrm|libgbm|libvulkan|libva|libva-drm|libva-x11|libva-wayland|libsystemd|libudev|libcap|libselinux|liblzma|libzstd|libgcrypt|libgpg-error|libnettle|libhogweed|libgnutls|libidn2|libunistring|libtasn1|libp11-kit|libffi|libexpat|libelf|libmount|libblkid|libuuid|libattr|libacl|libX11.*|libxcb.*|libXau|libXdmcp|libXext|libXfixes|libXi|libXrandr|libXrender|libXcursor|libXScrnSaver|libXcomposite|libXdamage|libXinerama|libXtst|libasound|libpulse.*|libpipewire.*|libSDL2.*|libapparmor|libselinux)\.so'
+DENYLIST_PATTERNS='^(ld-linux.*|libc|libm|libmvec|libresolv|libpthread|librt|libdl|libutil|libnsl|libgcc_s|libz|libssl|libcrypto|libdbus-1|libEGL|libGL|libGLX|libGLdispatch|libOpenGL|libxkbcommon.*|libdrm|libgbm|libvulkan|libva|libva-drm|libva-x11|libva-wayland|libsystemd|libudev|libcap|libselinux|liblzma|libzstd|libgcrypt|libgpg-error|libnettle|libhogweed|libgnutls|libidn2|libtasn1|libp11-kit|libffi|libexpat|libelf|libmount|libblkid|libuuid|libattr|libacl|libX11.*|libxcb.*|libXau|libXdmcp|libXext|libXfixes|libXi|libXrandr|libXrender|libXcursor|libXScrnSaver|libXcomposite|libXdamage|libXinerama|libXtst|libasound|libpulse.*|libpipewire.*|libSDL2.*|libapparmor|libselinux)\.so'
 
 podman run --rm -v "$REPO_ROOT:/workspace:z" -w /workspace \
     -e MPV_VERSION="$MPV_VERSION" -e MPV_URL="$MPV_URL" -e MPV_SHA256="$MPV_SHA256" \
@@ -220,6 +220,14 @@ for path in $CLOSURE; do
     COUNT=$((COUNT + 1))
 done
 echo "[*] Bundled $COUNT shared objects" >&2
+
+# Ubuntu-24.04-built consumers can require libunistring.so.2 even when the
+# Debian-12 libmpv closure does not name it. Bundle it explicitly so sandboxed
+# runtimes (Flatpak) that do not provide it still launch.
+if [ -f /usr/lib/x86_64-linux-gnu/libunistring.so.2 ]; then
+    cp -L /usr/lib/x86_64-linux-gnu/libunistring.so.2 "$DST/libunistring.so.2"
+    chmod 0644 "$DST/libunistring.so.2"
+fi
 
 # SONAME links (lddtree resolves libmpv.so.2.6.0, consumers open libmpv.so.2).
 LINKED=0
