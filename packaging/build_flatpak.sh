@@ -36,6 +36,7 @@ rm -rf "$STAGING_DIR" "$REPO_DIR"
 mkdir -p "$STAGING_DIR/export/share/applications"
 mkdir -p "$STAGING_DIR/export/share/metainfo"
 mkdir -p "$STAGING_DIR/export/share/icons/hicolor/scalable/apps"
+mkdir -p "$STAGING_DIR/export/share/icons/hicolor/256x256/apps"
 mkdir -p "$STAGING_DIR/files/bin" "$STAGING_DIR/files/libexec" "$STAGING_DIR/files/lib/muvrix"
 
 # 1. Application binary. It is compiled against the glibc 2.39 baseline (Ubuntu
@@ -97,6 +98,17 @@ cp packaging/metainfo/org.muvrix.Muvrix.metainfo.xml "$STAGING_DIR/export/share/
 chmod 644 "$STAGING_DIR/export/share/metainfo/${APP_ID}.metainfo.xml"
 
 cp assets/branding/muvrix-logo.svg "$STAGING_DIR/export/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
+# Flatpak/appstream icon validation can reject a scalable SVG; provide a raster
+# PNG fallback at 256x256 (from the same logo) so a valid icon is always found.
+if command -v convert >/dev/null 2>&1; then
+    convert "assets/branding/muvrix-logo.svg" -resize 256x256 \
+        "$STAGING_DIR/export/share/icons/hicolor/256x256/apps/${APP_ID}.png" 2>/dev/null \
+      || cp "assets/branding/icons/muvrix-256x256.png" \
+            "$STAGING_DIR/export/share/icons/hicolor/256x256/apps/${APP_ID}.png"
+else
+    cp "assets/branding/icons/muvrix-256x256.png" \
+        "$STAGING_DIR/export/share/icons/hicolor/256x256/apps/${APP_ID}.png"
+fi
 chmod 644 "$STAGING_DIR/export/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
 
 for size in 16 24 32 48 64 128 256 512; do
