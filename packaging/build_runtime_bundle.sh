@@ -138,12 +138,18 @@ export LD_LIBRARY_PATH="$PREFIX/lib/x86_64-linux-gnu:$PREFIX/lib:${LD_LIBRARY_PA
 # the payload stays a normal private-runtime tree rather than a static blob.
 echo "[*] Building ffmpeg ${FFMPEG_VERSION}" >&2
 cd "/tmp/$FFMPEG_SRC"
+# libass/libvorbis/libopus live under $PREFIX; make pkg-config find them
+# BEFORE `--enable-libass/--enable-libvorbis/--enable-libopus`.
+export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib/x86_64-linux-gnu/pkgconfig:$PREFIX/lib:${PKG_CONFIG_PATH:-}"
 ./configure --prefix="$PREFIX" --enable-shared --disable-static \
     --disable-doc --disable-debug --enable-gpl --enable-version3 \
     --enable-libass --enable-libvorbis --enable-libopus \
-    --disable-programs >/tmp/ffmpeg-configure.log 2>&1
-make -j"$(nproc)" >/tmp/ffmpeg-build.log 2>&1
-make install >/tmp/ffmpeg-install.log 2>&1
+    --disable-programs >/tmp/ffmpeg-configure.log 2>&1 \
+  || { echo "[!] ffmpeg configure FAILED; tail of /tmp/ffmpeg-configure.log:" >&2; tail -n 60 /tmp/ffmpeg-configure.log >&2; exit 1; }
+make -j"$(nproc)" >/tmp/ffmpeg-build.log 2>&1 \
+  || { echo "[!] ffmpeg build FAILED; tail of /tmp/ffmpeg-build.log:" >&2; tail -n 60 /tmp/ffmpeg-build.log >&2; exit 1; }
+make install >/tmp/ffmpeg-install.log 2>&1 \
+  || { echo "[!] ffmpeg install FAILED; tail of /tmp/ffmpeg-install.log:" >&2; tail -n 60 /tmp/ffmpeg-install.log >&2; exit 1; }
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib/x86_64-linux-gnu/pkgconfig:${PKG_CONFIG_PATH:-}"
 export LD_LIBRARY_PATH="$PREFIX/lib:$PREFIX/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
 pkg-config --modversion libavcodec
