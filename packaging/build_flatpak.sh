@@ -97,9 +97,9 @@ chmod 644 "$STAGING_DIR/export/share/applications/${APP_ID}.desktop"
 cp packaging/metainfo/org.muvrix.Muvrix.metainfo.xml "$STAGING_DIR/export/share/metainfo/${APP_ID}.metainfo.xml"
 chmod 644 "$STAGING_DIR/export/share/metainfo/${APP_ID}.metainfo.xml"
 
-cp assets/branding/muvrix-logo.svg "$STAGING_DIR/export/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
-# Flatpak/appstream icon validation can reject a scalable SVG; provide a raster
-# PNG fallback at 256x256 (from the same logo) so a valid icon is always found.
+# NOTE: scalable SVG (org.muvrix.Muvrix.svg) is NOT shipped for flatpak;
+# appstream rejects it ("not a valid icon: Format not recognized"). Provide
+# raster PNG icons only so a valid icon is always found.
 if command -v convert >/dev/null 2>&1; then
     convert "assets/branding/muvrix-logo.svg" -resize 256x256 \
         "$STAGING_DIR/export/share/icons/hicolor/256x256/apps/${APP_ID}.png" 2>/dev/null \
