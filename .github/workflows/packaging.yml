@@ -3,6 +3,7 @@ name: Release Packaging & Verification
 on:
   push:
     branches: [ "phase-*", "main", "master" ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ "phase-*", "main", "master" ]
   workflow_dispatch:
@@ -48,21 +49,21 @@ jobs:
         run: bash packaging/tests/install_test.sh
 
       - name: Sign release manifest
-        if: ${{ secrets.RELEASE_GPG_PRIVATE_KEY != '' }}
+        # `secrets` cannot gate `if`; pass via env and check inside the step.
         env:
+          RELEASE_GPG_KEY: ${{ secrets.RELEASE_GPG_KEY }}
           MUVRIX_SIGNING_KEY: ${{ secrets.RELEASE_GPG_KEY_ID }}
           MUVRIX_SIGNING_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
         run: |
-          printf '%s' "${RELEASE_GPG_KEY}" > /tmp/release-key.asc
-          MUVRIX_SIGNING_KEY_FILE=/tmp/release-key.asc bash packaging/sign_release.sh
-          rm -f /tmp/release-key.asc
-          bash packaging/verify_release.sh
-
-      - name: Record signing status when no key is provisioned
-        if: ${{ secrets.RELEASE_GPG_PRIVATE_KEY == '' }}
-        run: |
-          bash packaging/sign_release.sh
-          echo "::notice::Release signing is PENDING: no signing secret is provisioned."
+          if [ -n "$RELEASE_GPG_KEY" ]; then
+            printf '%s' "$RELEASE_GPG_KEY" > /tmp/release-key.asc
+            MUVRIX_SIGNING_KEY_FILE=/tmp/release-key.asc bash packaging/sign_release.sh
+            rm -f /tmp/release-key.asc
+            bash packaging/verify_release.sh
+          else
+            bash packaging/sign_release.sh
+            echo "::notice::Release signing is PENDING: no signing secret is provisioned."
+          fi
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
