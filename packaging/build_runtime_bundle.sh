@@ -40,6 +40,11 @@ WAYLAND_VERSION="1.23.1"
 WAYLAND_URL="https://gitlab.freedesktop.org/wayland/wayland/-/releases/${WAYLAND_VERSION}/downloads/wayland-${WAYLAND_VERSION}.tar.xz"
 WAYLAND_SHA256="864fb2a8399e2d0ec39d56e9d9b753c093775beadc6022ce81f441929a81e5ed"
 
+# mpv 0.42 requires wayland-protocols >= 1.38; Debian-12 ships 1.31.
+WAYLAND_PROTOCOLS_VERSION="1.38"
+WAYLAND_PROTOCOLS_URL="https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/${WAYLAND_PROTOCOLS_VERSION}/downloads/wayland-protocols-${WAYLAND_PROTOCOLS_VERSION}.tar.xz"
+WAYLAND_PROTOCOLS_SHA256="ff17292c05159d2b20ce6cacfe42d7e31a28198fa1429a769b03af7c38581dbe"
+
 PLACEBO_VERSION="7.387.0"
 PLACEBO_COMMIT="275f7dea27924cdd34ab2e6c20e448b6bc4fab65"
 PLACEBO_REPO="https://github.com/haasn/libplacebo.git"
@@ -99,6 +104,7 @@ podman run --rm -v "$REPO_ROOT:/workspace:z" -w /workspace \
     -e PLACEBO_VERSION="$PLACEBO_VERSION" -e PLACEBO_COMMIT="$PLACEBO_COMMIT" \
     -e PLACEBO_REPO="$PLACEBO_REPO" -e DENYLIST_PATTERNS="$DENYLIST_PATTERNS" \
     -e WAYLAND_VERSION="$WAYLAND_VERSION" -e WAYLAND_URL="$WAYLAND_URL" -e WAYLAND_SHA256="$WAYLAND_SHA256" \
+    -e WAYLAND_PROTOCOLS_VERSION="$WAYLAND_PROTOCOLS_VERSION" -e WAYLAND_PROTOCOLS_URL="$WAYLAND_PROTOCOLS_URL" -e WAYLAND_PROTOCOLS_SHA256="$WAYLAND_PROTOCOLS_SHA256" \
     -e FFMPEG_VERSION="$FFMPEG_VERSION" -e FFMPEG_URL="$FFMPEG_URL" -e FFMPEG_SHA256="$FFMPEG_SHA256" \
     "$BUILD_IMAGE" bash -c '
 set -euo pipefail
@@ -117,9 +123,11 @@ cd /tmp
 echo "[*] Fetching pinned sources" >&2
 fetch "$MPV_URL" "$MPV_SHA256" mpv.tar.gz
 fetch "$WAYLAND_URL" "$WAYLAND_SHA256" wayland.tar.xz
+fetch "$WAYLAND_PROTOCOLS_URL" "$WAYLAND_PROTOCOLS_SHA256" wayland-protocols.tar.xz
 fetch "$FFMPEG_URL" "$FFMPEG_SHA256" ffmpeg.tar.xz
 tar xzf mpv.tar.gz
 tar xJf wayland.tar.xz
+tar xJf wayland-protocols.tar.xz
 tar xJf ffmpeg.tar.xz
 MPV_SRC="mpv-${MPV_VERSION}"
 FFMPEG_SRC="ffmpeg-${FFMPEG_VERSION}"
@@ -131,7 +139,11 @@ meson setup build --buildtype=release --prefix="$PREFIX" \
 ninja -C build
 ninja -C build install
 export PATH="$PREFIX/bin:$PATH"
-export PKG_CONFIG_PATH="$PREFIX/lib/x86_64-linux-gnu/pkgconfig:$PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+cd "/tmp/wayland-protocols-${WAYLAND_PROTOCOLS_VERSION}"
+meson setup build --buildtype=release --prefix="$PREFIX"
+ninja -C build
+ninja -C build install
+export PKG_CONFIG_PATH="$PREFIX/lib/x86_64-linux-gnu/pkgconfig:$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig:${PKG_CONFIG_PATH:-}"
 export LD_LIBRARY_PATH="$PREFIX/lib/x86_64-linux-gnu:$PREFIX/lib:${LD_LIBRARY_PATH:-}"
 
 # FFmpeg first: libplacebo and mpv both link it. Built as shared libraries so
