@@ -24,7 +24,7 @@ RUN apt-get update -qq && \
         libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev libavdevice-dev \
         libswresample-dev libswscale-dev \
         libass-dev libvorbis-dev libopus-dev libogg-dev \
-        liblcms2-dev libvulkan-dev glslang-tools libshaderc-dev libspirv-tools-dev \
+        liblcms2-dev libvulkan-dev glslang-tools libshaderc-dev spirv-tools \
         libdrm-dev libxkbcommon-dev libwayland-dev wayland-protocols \
         libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev libxv-dev \
         libxpresent-dev libxcb1-dev libxcb-shm0-dev \
