@@ -140,8 +140,10 @@ ninja -C build
 ninja -C build install
 export PATH="$PREFIX/bin:$PATH"
 cd "/tmp/wayland-protocols-${WAYLAND_PROTOCOLS_VERSION}"
-meson setup build --buildtype=release --prefix="$PREFIX"
-ninja -C build
+# use just-built wayland-scanner $PREFIX/bin/wayland-scanner 1.23.1 not system 1.21.0
+export PATH="$PREFIX/bin:$PATH"
+WAYLAND_SCANNER="$PREFIX/bin/wayland-scanner" meson setup build \
+    --buildtype=release --prefix="$PREFIX" -Dtests=false
 ninja -C build install
 export PKG_CONFIG_PATH="$PREFIX/lib/x86_64-linux-gnu/pkgconfig:$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig:${PKG_CONFIG_PATH:-}"
 export LD_LIBRARY_PATH="$PREFIX/lib/x86_64-linux-gnu:$PREFIX/lib:${LD_LIBRARY_PATH:-}"
