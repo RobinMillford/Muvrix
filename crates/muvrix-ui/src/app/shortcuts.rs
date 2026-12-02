@@ -1621,7 +1621,12 @@ impl MuvrixApp {
 
         self.ui_overlay_visible = visible;
         let target = if visible { 1.0 } else { 0.0 };
-        let step = dt / 0.16;
+        // Reduced-motion fallback: snap instead of easing.
+        let step = if self.reduce_motion {
+            f32::INFINITY
+        } else {
+            dt / 0.16
+        };
         let next = if (target - self.overlay_alpha).abs() <= step {
             target
         } else if target > self.overlay_alpha {

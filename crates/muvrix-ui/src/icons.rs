@@ -533,6 +533,16 @@ pub fn icon_button_sized(
         let icon_dim = (size.x.min(size.y) * 0.60).clamp(12.0, 20.0);
         let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(icon_dim));
         paint_icon(ui.painter(), icon_rect, icon, visuals.fg_stroke.color);
+
+        // Keyboard focus is always visible (DESIGN.md), independent of pointer.
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                rect.shrink(1.0),
+                visuals.corner_radius,
+                Stroke::new(1.5_f32, BrandPalette::PRIMARY_TEXT),
+                StrokeKind::Inside,
+            );
+        }
     }
 
     if !tooltip.is_empty() {
@@ -606,7 +616,7 @@ pub fn electric_play_button(
                 Stroke::new(1.0_f32, BrandPalette::ELECTRIC_LIME_PRESSED),
                 BrandPalette::OBSIDIAN,
             )
-        } else if response.hovered() {
+        } else if response.hovered() || response.has_focus() {
             (
                 BrandPalette::ELECTRIC_LIME_HOVER,
                 Stroke::new(1.0_f32, BrandPalette::ELECTRIC_LIME_HOVER),
@@ -631,6 +641,16 @@ pub fn electric_play_button(
         let icon_dim = (size.x.min(size.y) * 0.55).clamp(14.0, 22.0);
         let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(icon_dim));
         paint_icon(ui.painter(), icon_rect, icon, icon_color);
+
+        // Keyboard focus is always visible (DESIGN.md).
+        if response.has_focus() {
+            ui.painter().rect_stroke(
+                rect.shrink(1.0),
+                crate::ui_components::RADIUS_CONTROL,
+                Stroke::new(1.5_f32, BrandPalette::OBSIDIAN),
+                StrokeKind::Inside,
+            );
+        }
     }
 
     if !tooltip.is_empty() {

@@ -170,8 +170,10 @@ impl MuvrixApp {
         let overlay_width = available.width();
         // The deck floats: 8 px from each edge and the bottom, with rounded
         // corners, so it reads as an overlay instead of a taskbar strip.
-        let deck_w = (overlay_width - 16.0).max(360.0);
-        let deck_inner_w = (deck_w - 24.0).max(320.0);
+        // Adaptive: it always fits the available width, scaling down on small
+        // windows instead of overflowing, and never stretches past a sane max.
+        let deck_w = (overlay_width - 16.0).clamp(280.0, 1280.0_f32.min(overlay_width.max(280.0)));
+        let deck_inner_w = (deck_w - 24.0).max(240.0);
         egui::Area::new(egui::Id::new("player_controls_overlay"))
             .anchor(egui::Align2::CENTER_BOTTOM, egui::Vec2::new(0.0, -8.0))
             .order(egui::Order::Foreground)
@@ -217,8 +219,11 @@ impl MuvrixApp {
                             // Current position timestamp. VLC-sized: the clock
                             // is primary information, not a caption, so it gets
                             // a fixed-width slot and a readable 16 px face.
-                            let time_w = 96.0;
-                            let dur_w = 86.0;
+                            // Adaptive: slots shrink on a narrow deck so the
+                            // seek rail stays the widest element.
+                            let narrow_time = deck_width < 520.0;
+                            let time_w = if narrow_time { 72.0 } else { 96.0 };
+                            let dur_w = if narrow_time { 68.0 } else { 86.0 };
                             ui.add_sized(
                                 [time_w, 24.0],
                                 egui::Label::new(
@@ -244,8 +249,8 @@ impl MuvrixApp {
                             // smaller windows that was half the deck. This
                             // widget owns an exact rect, so the rail always
                             // spans the row and the hit area is unambiguous.
-                            let slider_width =
-                                (deck_width - time_w - dur_w - 20.0).max(120.0);
+                            let slider_width = (deck_width - time_w - dur_w - 20.0)
+                                .max(if narrow_time { 72.0 } else { 120.0 });
                             let (track_rect, response) = ui.allocate_exact_size(
                                 egui::vec2(slider_width, 30.0),
                                 Sense::click_and_drag(),
@@ -1179,7 +1184,7 @@ impl MuvrixApp {
                         branding::render_logo(&mut child_ui, logo_tex, 96.0);
                         child_ui.add_space(8.0);
                         child_ui.label(
-                            RichText::new("MUVRIX MEDIA PLAYER")
+                            RichText::new("Muvrix Media Player")
                                 .strong()
                                 .size(19.0)
                                 .color(BrandPalette::IVORY_TEXT),
@@ -1273,13 +1278,12 @@ impl MuvrixApp {
                                 egui::Frame::NONE
                                     .fill(BrandPalette::SLATE_SURFACE)
                                     .stroke(egui::Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-                                    .corner_radius(4.0_f32)
+                                    .corner_radius(crate::ui_components::RADIUS_CONTROL)
                                     .inner_margin(egui::Margin::symmetric(6, 2))
                                     .show(ui, |ui| {
                                         ui.label(
                                             RichText::new(*fmt)
-                                                .size(10.0)
-                                                .monospace()
+                                                .size(12.0)
                                                 .color(BrandPalette::SECONDARY_TEXT),
                                         );
                                     });
@@ -1292,7 +1296,7 @@ impl MuvrixApp {
                         egui::Frame::NONE
                             .fill(BrandPalette::with_alpha(BrandPalette::OBSIDIAN, 180))
                             .stroke(egui::Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
-                            .corner_radius(6.0_f32)
+                            .corner_radius(crate::ui_components::RADIUS_CONTROL)
                             .inner_margin(egui::Margin::symmetric(10, 6))
                             .show(&mut child_ui, |ui| {
                                 ui.horizontal_wrapped(|ui| {
@@ -1484,7 +1488,7 @@ impl MuvrixApp {
                     egui::Frame::NONE
                         .fill(BrandPalette::ELEVATED_CARD)
                         .stroke(egui::Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-                        .corner_radius(8.0_f32)
+                        .corner_radius(crate::ui_components::RADIUS_PANEL)
                         .inner_margin(egui::Margin::symmetric(14, 12)),
                 )
                 .show(ctx, |ui| {
@@ -2190,7 +2194,7 @@ impl MuvrixApp {
                                 Pos2::new(rect.max.x, y1),
                             ),
                             0.0,
-                            Color32::from_black_alpha(*alpha),
+                            BrandPalette::with_alpha(BrandPalette::SCRIM, *alpha),
                         );
                     }
                 }
@@ -2223,7 +2227,7 @@ impl MuvrixApp {
                     .and_then(|f| std::path::Path::new(f).file_name())
                     .and_then(|f| f.to_str())
                     .map(|s| s.to_string())
-                    .unwrap_or_else(|| "MUVRIX Player".to_string());
+                    .unwrap_or_else(|| "Muvrix Player".to_string());
                 let (vw, vh) = self.slow_metrics.snapshot().video_size;
                 let info = if vw > 1 && vh > 1 {
                     format!("{vw}×{vh}")
@@ -2332,8 +2336,8 @@ impl MuvrixApp {
         // Compact badge + popover instead of a permanently visible dropdown:
         // the deck stays icon-sized and the menu carries the detail.
         ui.menu_button(
-            RichText::new("AUD")
-                .size(9.5)
+            RichText::new("Audio")
+                .size(11.0)
                 .strong()
                 .color(BrandPalette::MUTED_TEXT),
             |ui| {
@@ -2376,7 +2380,7 @@ impl MuvrixApp {
         let secondary = self.controller.secondary_sub_track_id();
         let active = self.controller.sub_visibility() && (primary.is_some() || secondary.is_some());
         ui.menu_button(
-            RichText::new("CC").size(9.5).strong().color(if active {
+            RichText::new("Subs").size(11.0).strong().color(if active {
                 BrandPalette::ELECTRIC_LIME
             } else {
                 BrandPalette::MUTED_TEXT
@@ -2385,7 +2389,7 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new("Primary (bottom)")
                         .strong()
-                        .size(10.5)
+                        .size(11.0)
                         .color(BrandPalette::MUTED_TEXT),
                 );
                 if ui.selectable_label(primary.is_none(), "Off").clicked() {
@@ -2404,7 +2408,7 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new("Secondary (top)")
                         .strong()
-                        .size(10.5)
+                        .size(11.0)
                         .color(BrandPalette::MUTED_TEXT),
                 );
                 if ui.selectable_label(secondary.is_none(), "Off").clicked() {
@@ -2522,7 +2526,7 @@ impl MuvrixApp {
 
                 // Aspect ratio -------------------------------------------------
                 ui.label(
-                    RichText::new("ASPECT RATIO")
+                    RichText::new("Aspect ratio")
                         .size(10.0)
                         .strong()
                         .color(BrandPalette::MUTED_TEXT),
@@ -2543,7 +2547,7 @@ impl MuvrixApp {
 
                 // Fit mode -----------------------------------------------------
                 ui.label(
-                    RichText::new("FIT")
+                    RichText::new("Fit")
                         .size(10.0)
                         .strong()
                         .color(BrandPalette::MUTED_TEXT),
@@ -2565,7 +2569,7 @@ impl MuvrixApp {
                 // Crop ---------------------------------------------------------
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("CROP")
+                        RichText::new("Crop")
                             .size(10.0)
                             .strong()
                             .color(BrandPalette::MUTED_TEXT),
@@ -2597,7 +2601,7 @@ impl MuvrixApp {
                 // Zoom ---------------------------------------------------------
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("ZOOM")
+                        RichText::new("Zoom")
                             .size(10.0)
                             .strong()
                             .color(BrandPalette::MUTED_TEXT),
@@ -2640,7 +2644,7 @@ impl MuvrixApp {
                 // Pan ----------------------------------------------------------
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("PAN")
+                        RichText::new("Pan")
                             .size(10.0)
                             .strong()
                             .color(BrandPalette::MUTED_TEXT),
@@ -2929,7 +2933,12 @@ impl MuvrixApp {
             return;
         }
         let fade = lifetime.saturating_sub(elapsed).as_secs_f32() / 0.45;
-        let alpha = fade.clamp(0.0, 1.0);
+        // Reduced-motion fallback: no fade-out animation.
+        let alpha = if ctx.style().animation_time <= 0.0 {
+            1.0
+        } else {
+            fade.clamp(0.0, 1.0)
+        };
 
         egui::Area::new(egui::Id::new("player_osd"))
             .anchor(egui::Align2::CENTER_BOTTOM, [0.0, -168.0])
@@ -2937,12 +2946,15 @@ impl MuvrixApp {
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::NONE
-                    .fill(Color32::from_black_alpha((200.0 * alpha) as u8))
+                    .fill(BrandPalette::with_alpha(
+                        BrandPalette::SCRIM,
+                        (200.0 * alpha) as u8,
+                    ))
                     .stroke(egui::Stroke::new(
                         1.0_f32,
                         BrandPalette::BORDER_SLATE.gamma_multiply(alpha),
                     ))
-                    .corner_radius(8.0_f32)
+                    .corner_radius(crate::ui_components::RADIUS_PANEL)
                     .inner_margin(egui::Margin::symmetric(16, 8))
                     .show(ui, |ui| {
                         // Keep the OSD on a single line. The Area auto-sizes
@@ -3002,7 +3014,7 @@ impl MuvrixApp {
                 egui::Frame::NONE
                     .fill(BrandPalette::ELEVATED_CARD)
                     .stroke(egui::Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-                    .corner_radius(8.0_f32)
+                    .corner_radius(crate::ui_components::RADIUS_PANEL)
                     .inner_margin(egui::Margin::symmetric(12, 10)),
             )
             .show(ctx, |ui| {
@@ -3259,7 +3271,7 @@ impl MuvrixApp {
                 egui::Frame::NONE
                     .fill(BrandPalette::ELEVATED_CARD)
                     .stroke(egui::Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-                    .corner_radius(8.0_f32)
+                    .corner_radius(crate::ui_components::RADIUS_PANEL)
                     .inner_margin(egui::Margin::symmetric(14, 10)),
             )
             .show(ctx, |ui| {

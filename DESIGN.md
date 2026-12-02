@@ -40,16 +40,20 @@ Palette (`BrandPalette`):
 | `ELECTRIC_LIME` | `#C5F36A` | the one accent |
 | `ELECTRIC_LIME_HOVER` | `#D7F58C` | lime hover |
 | `ACCENT_BLUE` | `#50B4FF` | alternate profile accent only |
+| `SCRIM` | `#000000` | legibility scrim over video; always with explicit alpha (`with_alpha`) |
 
 Radii: `RADIUS_PANEL = 10`, `RADIUS_CONTROL = 6`.
 Spacing scale: 4 · 8 · 12 · 16 · 20 · 24.
 Type: body ≥ 12 px in dense chrome, ≥ 16 px for reading copy; headings one
-weight, one colour.
+weight, one colour. Faces: **Inter** (proportional) and **JetBrains Mono**
+(monospace), embedded under `assets/fonts/` (SIL OFL 1.1); body face carries
+labels, monospace reserved for code, timestamps and keycaps.
 
 ## Motion
 
 - `transform` and `opacity` only; never animate layout properties.
-- Every transition has a reduced-motion fallback.
+- Every transition has a reduced-motion fallback; `MuvrixApp::reduce_motion`
+  forces `Style::animation_time = 0` and instant HUD/OSD snapping.
 - No `transition: all` equivalent (no blanket widget animation).
 
 ## Player HUD

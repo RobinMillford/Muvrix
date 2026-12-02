@@ -266,6 +266,14 @@ impl MuvrixApp {
         }
         ctx.set_visuals(visuals);
 
+        // Reduced-motion accessibility fallback (DESIGN.md motion rule): make
+        // every egui transition instant. Custom HUD/OSD easing checks
+        // `reduce_motion` / `Style::animation_time`.
+        let reduce_motion = self.reduce_motion;
+        ctx.style_mut(|style| {
+            style.animation_time = if reduce_motion { 0.0 } else { 1.0 / 6.0 };
+        });
+
         if let Some(path) = self.crash_notice.clone() {
             let mut dismiss = false;
             egui::TopBottomPanel::top("crash_notice_banner").show(ctx, |ui| {

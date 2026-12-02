@@ -7,6 +7,7 @@ pub mod clock;
 pub mod config_editor;
 pub mod crash;
 pub mod fbo;
+pub mod fonts;
 pub mod gl_loader;
 pub mod gpu_timing;
 pub mod icons;

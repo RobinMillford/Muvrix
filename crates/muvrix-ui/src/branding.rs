@@ -70,6 +70,9 @@ impl BrandPalette {
     pub const DARK_AMBER_BG: Color32 = Color32::from_rgb(35, 20, 10);
     /// Dark red surface fill.
     pub const DARK_RED_BG: Color32 = Color32::from_rgb(35, 15, 15);
+    /// Legibility scrim base painted over video; always combined with an
+    /// explicit alpha via `with_alpha`. Not a surface colour.
+    pub const SCRIM: Color32 = Color32::BLACK;
 
     /// Maps the user-selectable accent to its palette token, so views carry no
     /// literal accent colours. One accent is the rule; the alternatives exist

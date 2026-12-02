@@ -98,6 +98,23 @@ impl MuvrixApp {
                         }
                     });
             });
+
+            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(4.0);
+            // Reduced-motion accessibility fallback (DESIGN.md motion rule).
+            if ui
+                .checkbox(
+                    &mut self.reduce_motion,
+                    RichText::new("Reduce motion")
+                        .size(12.5)
+                        .color(BrandPalette::PRIMARY_TEXT),
+                )
+                .on_hover_text("Disable HUD/OSD easing and transitions; make them instant.")
+                .changed()
+            {
+                // `update()` applies `Style::animation_time`; nothing to persist yet.
+            }
         });
 
         ui.add_space(8.0);

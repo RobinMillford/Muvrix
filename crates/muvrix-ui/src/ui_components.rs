@@ -61,7 +61,7 @@ pub fn primary_button(ui: &mut Ui, label: &str, tooltip: Option<&str>) -> Respon
         .color(BrandPalette::OBSIDIAN);
     let btn = egui::Button::new(text)
         .fill(BrandPalette::ELECTRIC_LIME)
-        .corner_radius(8.0_f32)
+        .corner_radius(RADIUS_CONTROL)
         .min_size(Vec2::new(0.0, 32.0));
     let resp = ui.add(btn);
     if let Some(tip) = tooltip {
@@ -80,7 +80,7 @@ pub fn secondary_button(ui: &mut Ui, label: &str, tooltip: Option<&str>) -> Resp
     let btn = egui::Button::new(text)
         .fill(BrandPalette::SLATE_SURFACE)
         .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-        .corner_radius(8.0_f32)
+        .corner_radius(RADIUS_CONTROL)
         .min_size(Vec2::new(0.0, 32.0));
     let resp = ui.add(btn);
     if let Some(tip) = tooltip {
@@ -103,7 +103,7 @@ pub fn keycap_with_color(ui: &mut Ui, text: &str, color: Color32) -> Response {
     Frame::new()
         .fill(BrandPalette::ELEVATED_CARD)
         .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-        .corner_radius(4.0_f32)
+        .corner_radius(RADIUS_CONTROL)
         .inner_margin(Margin::symmetric(6, 2))
         .show(ui, |ui| {
             ui.label(
@@ -156,9 +156,11 @@ pub fn nav_tab(ui: &mut Ui, label: &str, is_active: bool) -> Response {
 
     ui.scope(|ui| {
         ui.spacing_mut().button_padding = Vec2::new(8.0, 3.5);
-        ui.visuals_mut().widgets.active.corner_radius = egui::CornerRadius::same(6);
-        ui.visuals_mut().widgets.inactive.corner_radius = egui::CornerRadius::same(6);
-        ui.visuals_mut().widgets.hovered.corner_radius = egui::CornerRadius::same(6);
+        ui.visuals_mut().widgets.active.corner_radius = egui::CornerRadius::same(RADIUS_CONTROL_U8);
+        ui.visuals_mut().widgets.inactive.corner_radius =
+            egui::CornerRadius::same(RADIUS_CONTROL_U8);
+        ui.visuals_mut().widgets.hovered.corner_radius =
+            egui::CornerRadius::same(RADIUS_CONTROL_U8);
         ui.visuals_mut().widgets.hovered.bg_fill = BrandPalette::SLATE_SURFACE;
         ui.visuals_mut().selection.bg_fill = BrandPalette::ELECTRIC_LIME;
         ui.visuals_mut().selection.stroke = Stroke::NONE;
@@ -180,6 +182,9 @@ pub fn section_header(
             RichText::new(title)
                 .strong()
                 .size(16.0)
+                .family(egui::FontFamily::Name(
+                    crate::fonts::FONT_FAMILY_BOLD.into(),
+                ))
                 .color(BrandPalette::PRIMARY_TEXT),
         );
         if let Some(count) = badge_count {
