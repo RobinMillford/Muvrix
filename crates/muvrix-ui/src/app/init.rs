@@ -393,6 +393,7 @@ impl MuvrixApp {
             update_callbacks,
             wake_bridge,
             viewport_flags: (None, None, None),
+            viewport_inner_size: None,
             current_view,
             media_browser: MediaBrowser::default(),
             history_store: HistoryStore::load(None),

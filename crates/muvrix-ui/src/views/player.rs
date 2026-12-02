@@ -2923,6 +2923,10 @@ impl MuvrixApp {
     /// Transient centred OSD for shortcut-driven changes (volume, speed, seek,
     /// delays, aspect, crop, zoom).
     pub(crate) fn render_osd(&mut self, ctx: &egui::Context) {
+        // User explicitly hid the HUD/OSD: show nothing transient.
+        if self.osd_manually_hidden {
+            return;
+        }
         let Some((text, shown_at)) = self.osd_notice.clone() else {
             return;
         };

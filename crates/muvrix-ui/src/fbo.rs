@@ -181,8 +181,70 @@ impl OffscreenFbo {
     ///
     /// The OpenGL context must be current on the calling thread.
     pub unsafe fn read_pixel_sample(&self, gl: &glow::Context) -> [u8; 4] {
+        // `internal_format` may be `GL_RGBA16F`; `read_pixels(... UNSIGNED_BYTE)`
+        // directly from a float FBO returns black/garbage on Mesa/i915. Blit to
+        // a temporary `RGBA8` target first (same pattern as `save_screenshot_png`).
         let mut pixel = [0u8; 4];
-        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
+        let is_float = self.internal_format == glow::RGBA16F as i32
+            || self.internal_format == glow::RGBA32F as i32;
+        let mut temp_texture = None;
+        let mut temp_fbo = None;
+        let read_fbo = if is_float {
+            let tex = match gl.create_texture() {
+                Ok(t) => t,
+                Err(_) => return [0, 0, 0, 0],
+            };
+            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                self.width as i32,
+                self.height as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(None),
+            );
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            let fbo = match gl.create_framebuffer() {
+                Ok(f) => f,
+                Err(_) => {
+                    gl.delete_texture(tex);
+                    return [0, 0, 0, 0];
+                }
+            };
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(fbo));
+            gl.framebuffer_texture_2d(
+                glow::DRAW_FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(tex),
+                0,
+            );
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.fbo));
+            gl.blit_framebuffer(
+                0,
+                0,
+                self.width as i32,
+                self.height as i32,
+                0,
+                0,
+                self.width as i32,
+                self.height as i32,
+                glow::COLOR_BUFFER_BIT,
+                glow::NEAREST,
+            );
+            temp_texture = Some(tex);
+            temp_fbo = Some(fbo);
+            fbo
+        } else {
+            self.fbo
+        };
+        let prev_pack = gl.get_parameter_i32(glow::PACK_ALIGNMENT);
+        let prev_read = gl.get_parameter_i32(glow::READ_FRAMEBUFFER_BINDING);
+        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(read_fbo));
         gl.read_pixels(
             (self.width / 2) as i32,
             (self.height / 2) as i32,
@@ -192,7 +254,15 @@ impl OffscreenFbo {
             glow::UNSIGNED_BYTE,
             glow::PixelPackData::Slice(Some(&mut pixel)),
         );
-        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        gl.pixel_store_i32(glow::PACK_ALIGNMENT, prev_pack);
+        let prev_read_nz = std::num::NonZeroU32::new(prev_read as u32).map(glow::NativeFramebuffer);
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, prev_read_nz);
+        if let Some(tex) = temp_texture {
+            gl.delete_texture(tex);
+        }
+        if let Some(fbo) = temp_fbo {
+            gl.delete_framebuffer(fbo);
+        }
         pixel
     }
 

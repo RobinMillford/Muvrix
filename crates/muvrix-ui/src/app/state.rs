@@ -161,6 +161,9 @@ pub struct MuvrixApp {
     pub(crate) wake_bridge: Arc<WakeBridge>,
     /// Diagnostics: last known viewport flags `(focused, minimized, fullscreen)`.
     pub(crate) viewport_flags: (Option<bool>, Option<bool>, Option<bool>),
+    /// Actual `viewport.inner_size()` (physical px) last seen; for capture
+    /// resolution synchronization (no arbitrary sleeps; verify ack).
+    pub(crate) viewport_inner_size: Option<egui::Vec2>,
 
     // Phase 0.7 navigation and feature state
     pub(crate) current_view: AppView,

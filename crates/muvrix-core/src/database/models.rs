@@ -319,6 +319,21 @@ pub struct LibraryFilter {
     pub resolution_tier: Option<String>, // "4K", "1080p", "720p", "SD"
 }
 
+/// Aggregate counts over the *entire* media library, independent of any
+/// `LibraryFilter`, pagination, or the currently loaded page. Used for
+/// dashboard statistics so the UI never derives totals from a partial list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LibraryStats {
+    /// Total number of indexed media items.
+    pub total_items: u64,
+    /// Number of indexed video items.
+    pub total_videos: u64,
+    /// Number of indexed audio items.
+    pub total_audio: u64,
+    /// Sum of `file_size` across all indexed items, in bytes.
+    pub total_bytes: u64,
+}
+
 /// Fields available for sorting library media queries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LibrarySortField {

@@ -6,6 +6,7 @@ pub mod causal_trace;
 pub mod clock;
 pub mod config_editor;
 pub mod crash;
+pub mod design_tokens;
 pub mod fbo;
 pub mod fonts;
 pub mod gl_loader;
@@ -23,7 +24,9 @@ pub mod presentation;
 pub mod presentation_ack;
 pub mod quad;
 pub mod remote_playback;
+pub mod render_diagnostics;
 pub mod render_engine;
+pub mod render_validation;
 #[cfg(target_os = "linux")]
 pub mod runner;
 pub mod telemetry;

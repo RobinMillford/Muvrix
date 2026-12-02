@@ -74,6 +74,7 @@ impl MuvrixApp {
             let vp = i.viewport();
             (vp.focused, vp.minimized, vp.fullscreen)
         });
+        self.viewport_inner_size = ctx.input(|i| i.viewport().inner_rect.map(|r| r.size()));
 
         // Poll background scanner channel
         let mut scan_finished = false;
@@ -305,10 +306,21 @@ impl MuvrixApp {
             }
         }
 
-        self.render_navigation_bar(ctx);
+        // Fullscreen / cinema mode hides all application chrome (header,
+        // navigation, mini-player, page containers); only the video and its
+        // HUD remain. The native `ViewportCommand::Fullscreen` hides OS window
+        // chrome; this hides MUVRIX's own UI so nothing overlaps or shrinks
+        // the video. Escape / `ExitFullscreen` restores the previous layout.
+        let immersive_fullscreen =
+            self.is_fullscreen || self.is_cinema_mode || self.viewport_flags.2.unwrap_or(false);
+        if !immersive_fullscreen {
+            self.render_navigation_bar(ctx);
+        }
 
         if self.current_view != AppView::Player {
-            self.render_mini_player_deck(ctx);
+            if !immersive_fullscreen {
+                self.render_mini_player_deck(ctx);
+            }
             match self.current_view {
                 AppView::Home => self.render_home_view(ctx),
                 AppView::Library => self.render_library_view(ctx),

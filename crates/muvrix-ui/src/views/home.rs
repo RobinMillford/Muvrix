@@ -183,65 +183,41 @@ impl MuvrixApp {
                     }
 
                     // 1b. Library Overview Statistics Bar
-                    let video_count = self
-                        .library_items
-                        .iter()
-                        .filter(|i| i.item.media_type == muvrix_core::database::MediaType::Video)
-                        .count();
-                    let audio_count = self
-                        .library_items
-                        .iter()
-                        .filter(|i| i.item.media_type == muvrix_core::database::MediaType::Audio)
-                        .count();
-                    let total_bytes: u64 =
-                        self.library_items.iter().map(|item| item.item.file_size).sum();
+                    //
+                    // Root cause fix: statistics were derived from
+                    // `self.library_items`, which holds only the current
+                    // filtered + paginated page (<=24 items) and can be empty
+                    // before the async scan populates it — producing a false
+                    // "0 Videos / 0 Audio / 0 Indexed / 0 Playlists" while the
+                    // Browser (same `library_items`, but filtered) shows media.
+                    // Source totals from the database over *all* indexed media,
+                    // unfiltered and unpaginated. Nothing is hardcoded.
+                    // NOTE: "Playlists" here = saved library playlists in the
+                    // DB; the navbar "Playlist (N)" is the *playback queue*
+                    // length (`controller.playlist_count()`), a separate thing.
+                    let stats = self.db.library_stats().unwrap_or_default();
+                    let video_count = stats.total_videos as usize;
+                    let audio_count = stats.total_audio as usize;
+                    let total_bytes: u64 = stats.total_bytes;
                     let playlist_count = self.db.list_playlists().map(|p| p.len()).unwrap_or(0);
 
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 10.0;
-                        let stat_pill = |ui: &mut egui::Ui, icon: Icon, count: &str, label: &str| {
-                                egui::Frame::new()
-                                    .fill(BrandPalette::ELEVATED_SURFACE)
-                                    .stroke(egui::Stroke::new(1.0_f32, BrandPalette::SLATE_DIVIDER))
-                                    .corner_radius(6.0_f32)
-                                    .inner_margin(egui::Margin::symmetric(10, 5))
-                                    .show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            icons::icon_label(
-                                                ui,
-                                                icon,
-                                                13.0,
-                                                BrandPalette::ELECTRIC_LIME,
-                                            );
-                                            ui.label(
-                                                RichText::new(count)
-                                                    .strong()
-                                                    .size(12.0)
-                                                    .color(BrandPalette::IVORY_TEXT),
-                                            );
-                                            ui.label(
-                                                RichText::new(label)
-                                                    .size(11.0)
-                                                    .color(BrandPalette::MUTED_TEXT),
-                                            );
-                                        });
-                                    });
-                            };
-
-                        stat_pill(ui, Icon::Play, &video_count.to_string(), "Videos");
-                        stat_pill(
+                        // Reusable shared `stat_card`; no ad-hoc styling.
+                        ui_components::stat_card(ui, Icon::Play, &video_count.to_string(), "Videos");
+                        ui_components::stat_card(
                             ui,
                             Icon::AudioTrack,
                             &audio_count.to_string(),
                             "Audio Tracks",
                         );
-                        stat_pill(
+                        ui_components::stat_card(
                             ui,
                             Icon::Folder,
                             &format_file_size(total_bytes),
                             "Indexed",
                         );
-                        stat_pill(
+                        ui_components::stat_card(
                             ui,
                             Icon::Playlist,
                             &playlist_count.to_string(),

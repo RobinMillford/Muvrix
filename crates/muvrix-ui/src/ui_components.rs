@@ -218,6 +218,48 @@ pub fn section_header(
     }
 }
 
+/// Reusable compact statistic card: accent icon + strong count + muted label.
+///
+/// Consistent dimensions/spacing; no ad-hoc styling. Real data only.
+pub fn stat_card(ui: &mut Ui, icon: Icon, count: &str, label: &str) -> Response {
+    Frame::new()
+        .fill(BrandPalette::ELEVATED_SURFACE)
+        .stroke(Stroke::new(1.0_f32, BrandPalette::SLATE_DIVIDER))
+        .corner_radius(RADIUS_CONTROL)
+        .inner_margin(Margin::symmetric(10, 5))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                icons::icon_label(ui, icon, 13.0, BrandPalette::ELECTRIC_LIME);
+                ui.label(
+                    RichText::new(count)
+                        .strong()
+                        .size(12.0)
+                        .color(BrandPalette::IVORY_TEXT),
+                );
+                ui.label(
+                    RichText::new(label)
+                        .size(12.0)
+                        .color(BrandPalette::MUTED_TEXT),
+                );
+            });
+        })
+        .response
+}
+
+/// Reusable search field with placeholder, shared input height + radius.
+pub fn search_field(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
+    ui.scope(|ui| {
+        ui.spacing_mut().interact_size.y = 32.0;
+        ui.add(
+            egui::TextEdit::singleline(text)
+                .hint_text(hint)
+                .desired_width(f32::INFINITY)
+                .margin(Margin::symmetric(8, 6)),
+        )
+    })
+    .inner
+}
+
 /// Renders a clean, centered empty state container with an emblem or icon, title, and hint.
 pub fn empty_state_box(
     ui: &mut Ui,

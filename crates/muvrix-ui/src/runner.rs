@@ -1552,6 +1552,31 @@ impl Shell {
                 height as i64,
                 "video_ui",
             );
+            // M3 diagnostic Stage B (env-gated, non-mutating, no production change).
+            if crate::render_diagnostics::enabled() {
+                let fmt = self
+                    .app
+                    .render_telemetry()
+                    .map(|_| 0x8058)
+                    .unwrap_or(0x8058);
+                if let Some(cap) = crate::render_diagnostics::capture_stage(
+                    &self.gl,
+                    None,
+                    crate::render_diagnostics::STAGE_B_AFTER_COMPOSITE,
+                    self.frame_count,
+                    width,
+                    height,
+                    fmt,
+                    self.color_mode.as_str(),
+                    video_tex.map(|t| t.0.get()).unwrap_or(0),
+                    rect,
+                    rect[2].max(0) as u32,
+                    rect[3].max(0) as u32,
+                    self.color_mode == ColorMode::Pq,
+                ) {
+                    crate::render_diagnostics::append_manifest(&cap);
+                }
+            }
             // Test-only, isolated final-window capture. This is a synchronous
             // readback and must never run in normal playback.
             if let Ok(capture_path) = std::env::var("MUVRIX_CAPTURE_WINDOW_PNG") {
@@ -1567,6 +1592,11 @@ impl Shell {
                     );
                 if self.frame_count == target_frame {
                     let mut pixels = vec![0u8; (width * height * 4) as usize];
+                    // Trustworthy readback: known target + packing + actual size.
+                    let prev_pack = self.gl.get_parameter_i32(glow::PACK_ALIGNMENT);
+                    let prev_row_len = self.gl.get_parameter_i32(glow::PACK_ROW_LENGTH);
+                    self.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+                    self.gl.pixel_store_i32(glow::PACK_ROW_LENGTH, 0);
                     self.gl.read_pixels(
                         0,
                         0,
@@ -1576,6 +1606,8 @@ impl Shell {
                         glow::UNSIGNED_BYTE,
                         glow::PixelPackData::Slice(Some(&mut pixels)),
                     );
+                    self.gl.pixel_store_i32(glow::PACK_ALIGNMENT, prev_pack);
+                    self.gl.pixel_store_i32(glow::PACK_ROW_LENGTH, prev_row_len);
                     let stride = (width * 4) as usize;
                     let mut flipped = Vec::with_capacity(pixels.len());
                     for row in pixels.chunks_exact(stride).rev() {
@@ -1620,7 +1652,15 @@ impl Shell {
             for row in pixels.chunks_exact(stride).rev() {
                 flipped.extend_from_slice(row);
             }
-            self.app.save_capture(&dir, &name, &flipped, width, height);
+            let scale = self.window.scale_factor() as f32;
+            let phys = self.window.inner_size();
+            let phys_w = phys.width;
+            let phys_h = phys.height;
+            let logical_w = phys_w as f32 / scale.max(0.0001);
+            let logical_h = phys_h as f32 / scale.max(0.0001);
+            self.app.save_capture(
+                &dir, &name, &flipped, width, height, scale, logical_w, logical_h, phys_w, phys_h,
+            );
         }
 
         // --- WP4 chain: count frames the engine actually rendered into the
@@ -1671,6 +1711,37 @@ impl Shell {
             self.counters.fbo_render_calls_total.saturating_add(1);
         self.state_machine
             .on_event(StateEvent::SwapAttempted, attempt_at);
+        // M3 diagnostic Stage C (env-gated, non-mutating): last application-
+        // owned framebuffer immediately before presentation/swap. (Wayland
+        // final physical composition is compositor-owned; not capturable here.)
+        if crate::render_diagnostics::enabled() {
+            let vrect = self
+                .app
+                .video_output()
+                .map(|(_, r)| r)
+                .unwrap_or([0, 0, 0, 0]);
+            let mode = self.color_mode.as_str().to_string();
+            let pq = self.color_mode == ColorMode::Pq;
+            unsafe {
+                if let Some(cap) = crate::render_diagnostics::capture_stage(
+                    &self.gl,
+                    None,
+                    crate::render_diagnostics::STAGE_C_BEFORE_PRESENT,
+                    self.frame_count,
+                    width,
+                    height,
+                    0x8058,
+                    &mode,
+                    0,
+                    vrect,
+                    width,
+                    height,
+                    pq,
+                ) {
+                    crate::render_diagnostics::append_manifest(&cap);
+                }
+            }
+        }
         let ok = self.presenter.swap();
         let swap_us = attempt_at.elapsed().as_micros() as i64;
         crate::trace::record(

@@ -1555,6 +1555,11 @@ impl MuvrixApp {
     /// vanishing while the pointer sat on them, popovers auto-hiding, and the
     /// window resizing during hover transitions.
     pub(crate) fn update_osd_autohide(&mut self, ctx: &egui::Context) {
+        // In screenshot-capture mode the harness explicitly drives HUD state;
+        // don't auto-reveal/hide or reset `osd_manually_hidden`.
+        if self.capture.enabled() {
+            return;
+        }
         let dt = ctx.input(|i| i.stable_dt).clamp(0.0, 0.1);
         let on_player = self.current_view == AppView::Player;
 
