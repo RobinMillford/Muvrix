@@ -20,10 +20,11 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update -qq && \
     apt-get install -y -qq --no-install-recommends \
         build-essential meson ninja-build pkg-config python3 python3-pip \
-        curl ca-certificates xz-utils git \
+        curl ca-certificates xz-utils git nasm \
         libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev libavdevice-dev \
         libswresample-dev libswscale-dev \
-        libass-dev liblcms2-dev libvulkan-dev glslang-tools libshaderc-dev \
+        libass-dev libvorbis-dev libopus-dev libogg-dev \
+        liblcms2-dev libvulkan-dev glslang-tools libshaderc-dev \
         libdrm-dev libxkbcommon-dev libwayland-dev wayland-protocols \
         libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev libxv-dev \
         libxpresent-dev libxcb1-dev libxcb-shm0-dev \
