@@ -21,12 +21,18 @@ WL_DIR="$(mktemp -d "/tmp/muvrix-wl-$FORMAT.XXXXXX")"
 CAPTURE_DIR="$(mktemp -d "/tmp/muvrix-shot-$FORMAT.XXXXXX")"
 mkdir -p "$RESULTS_DIR"
 
+# Rootless podman uses XDG_RUNTIME_DIR for its crun state. On GitHub runners
+# /run/user/<uid> may not exist or may not be writable; use a fresh 0700 dir.
+PODMAN_RUNTIME_DIR="$(mktemp -d "${TMPDIR:-/tmp}/muvrix-podman-runtime-$FORMAT.XXXXXX")"
+chmod 700 "$PODMAN_RUNTIME_DIR"
+export XDG_RUNTIME_DIR="$PODMAN_RUNTIME_DIR"
+
 STATUS="FAIL"
 CLEANED="no"
 
 cleanup() {
     stop_weston "$WL_DIR"
-    rm -rf "$WL_DIR"
+    rm -rf "$WL_DIR" "$PODMAN_RUNTIME_DIR"
 }
 trap cleanup EXIT
 

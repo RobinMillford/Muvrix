@@ -229,6 +229,15 @@ if [ -f /usr/lib/x86_64-linux-gnu/libunistring.so.2 ]; then
     chmod 0644 "$DST/libunistring.so.2"
 fi
 
+# libshaderc.so.1 references spvtools::utils::Timer from libSPIRV-Tools.
+# Keep the matching SPIRV-Tools runtime inside the private runtime instead of
+# letting a sandboxed Flatpak provide an older libSPIRV-Tools.so.
+for spirv in /usr/lib/x86_64-linux-gnu/libSPIRV-Tools*.so*; do
+    [ -f "$spirv" ] || continue
+    cp -L "$spirv" "$DST/$(basename "$spirv")"
+    chmod 0644 "$DST/$(basename "$spirv")"
+done
+
 # SONAME links (lddtree resolves libmpv.so.2.6.0, consumers open libmpv.so.2).
 LINKED=0
 for file in "$DST"/*.so*; do
