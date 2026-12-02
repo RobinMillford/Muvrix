@@ -1,6 +1,7 @@
 //! Smart Collections UI: navigation bar, rule builder modal, and live count preview.
 
-use eframe::egui::{self, Color32, RichText};
+use crate::branding::BrandPalette;
+use eframe::egui::{self, RichText};
 use muvrix_core::database::{
     LibraryOperator, NumericOperator, RuleCombinationMode, RuleDefinition, RuleField,
     SmartCollection, SmartRule, TextOperator,
@@ -14,7 +15,7 @@ impl MuvrixApp {
         self.editing_smart_collection = None;
         self.smart_collection_name_input = String::new();
         self.smart_collection_desc_input = String::new();
-        self.smart_collection_icon_input = "✨".to_string();
+        self.smart_collection_icon_input = String::new();
         self.smart_collection_rules = vec![SmartRule::Text {
             field: RuleField::Title,
             operator: TextOperator::Contains,
@@ -31,7 +32,7 @@ impl MuvrixApp {
         self.editing_smart_collection = Some(sc.clone());
         self.smart_collection_name_input = sc.name.clone();
         self.smart_collection_desc_input = sc.description.clone();
-        self.smart_collection_icon_input = sc.icon.clone().unwrap_or_else(|| "✨".to_string());
+        self.smart_collection_icon_input = sc.icon.clone().unwrap_or_default();
         self.smart_collection_rules = sc.rules.rules.clone();
         self.smart_collection_combination_mode = sc.combination_mode;
         self.smart_collection_error = None;
@@ -136,7 +137,7 @@ impl MuvrixApp {
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.smart_collection_rules.len() < 20 {
-                            if ui.button("➕ Add Condition").clicked() {
+                            if ui.button("Add Condition").clicked() {
                                 self.smart_collection_rules.push(SmartRule::Text {
                                     field: RuleField::Title,
                                     operator: TextOperator::Contains,
@@ -147,7 +148,7 @@ impl MuvrixApp {
                         } else {
                             ui.label(
                                 RichText::new("Max rules reached")
-                                    .color(Color32::from_rgb(251, 146, 60))
+                                    .color(BrandPalette::WARN_ORANGE)
                                     .small(),
                             );
                         }
@@ -390,7 +391,7 @@ impl MuvrixApp {
                                             egui::Layout::right_to_left(egui::Align::Center),
                                             |ui| {
                                                 if ui
-                                                    .button("🗑")
+                                                    .button("Remove")
                                                     .on_hover_text("Delete condition")
                                                     .clicked()
                                                 {
@@ -450,17 +451,17 @@ impl MuvrixApp {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(format!(
-                            "⚡ Live Preview: {preview_count} matching item(s) in catalog"
+                            "Live Preview: {preview_count} matching item(s) in catalog"
                         ))
                         .strong()
-                        .color(Color32::from_rgb(125, 211, 252)),
+                        .color(BrandPalette::INFO_BLUE),
                     );
                 });
 
                 if let Some(ref err) = self.smart_collection_error {
                     ui.label(
-                        RichText::new(format!("⚠ {err}"))
-                            .color(Color32::from_rgb(239, 68, 68))
+                        RichText::new(err.clone())
+                            .color(BrandPalette::DANGER_RED)
                             .small(),
                     );
                 }

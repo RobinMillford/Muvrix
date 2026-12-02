@@ -67,3 +67,25 @@ SOFTWARE.
 | `Anime4K_Upscale_Denoise_CNN_x2_S.glsl` | 18,667 | `1a45ad3aa20d8368399f2fd46791deed957c2fd0a4afd131cc92516827abab93` | Denoise & 2x Upscale (Fast / Small) |
 | `Anime4K_Upscale_Denoise_CNN_x2_M.glsl` | 37,714 | `8c72b042e2301fe66a45c3089720459148e2504cd72af16f9c0d5017ff14181e` | Denoise & 2x Upscale (Balanced / Medium) |
 | `Anime4K_Upscale_Denoise_CNN_x2_L.glsl` | 73,584 | `6cc4604c9544fd4fd9e3a75fd797511bf5fe1e626e9e1dbcee03302823a63207` | Denoise & 2x Upscale (High / Large) |
+
+---
+
+## 2. Embedded UI Fonts
+
+### 2.1 Inter
+
+- **Component:** Inter typeface (proportional UI font)
+- **Upstream:** <https://rsms.me/inter/> / <https://github.com/rsms/inter>
+- **Version:** 4.1
+- **License:** SIL Open Font License 1.1
+- **Asset Directory:** `assets/fonts/Inter-Regular.ttf`, `assets/fonts/Inter-Bold.ttf`
+- **License Text:** `assets/fonts/Inter-LICENSE.txt`
+
+### 2.2 JetBrains Mono
+
+- **Component:** JetBrains Mono typeface (monospace font for code, timestamps, keycaps)
+- **Upstream:** <https://www.jetbrains.com/lp/mono/> / <https://github.com/JetBrains/JetBrainsMono>
+- **Version:** 2.304
+- **License:** SIL Open Font License 1.1
+- **Asset Directory:** `assets/fonts/JetBrainsMono-Regular.ttf`, `assets/fonts/JetBrainsMono-Bold.ttf`
+- **License Text:** `assets/fonts/JetBrainsMono-LICENSE.txt`

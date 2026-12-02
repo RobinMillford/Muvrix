@@ -1,7 +1,8 @@
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, RichText, Stroke};
 use muvrix_player::SeekMode;
 
 use crate::app::{format_timestamp, MuvrixApp};
+use crate::branding::BrandPalette;
 use crate::icons::{self, Icon};
 use crate::views::{format_timestamp_relative, AppView};
 
@@ -14,7 +15,7 @@ impl MuvrixApp {
 
             // Header Toolbar
             ui.horizontal(|ui| {
-                icons::icon_label(ui, Icon::History, 18.0, Color32::from_rgb(85, 175, 255));
+                icons::icon_label(ui, Icon::History, 18.0, BrandPalette::ACCENT_BLUE);
                 ui.label(
                     RichText::new(format!("Playback History ({history_len} items)"))
                         .strong()
@@ -65,13 +66,13 @@ impl MuvrixApp {
             if history_len == 0 {
                 ui.add_space(50.0);
                 ui.vertical_centered(|ui| {
-                    icons::icon_label(ui, Icon::History, 36.0, Color32::from_gray(120));
+                    icons::icon_label(ui, Icon::History, 36.0, BrandPalette::SECONDARY_TEXT);
                     ui.add_space(10.0);
                     ui.label(
                         RichText::new("No playback history recorded.")
                             .size(15.0)
                             .strong()
-                            .color(Color32::from_gray(180)),
+                            .color(BrandPalette::SECONDARY_TEXT),
                     );
                     ui.add_space(4.0);
                     ui.label(
@@ -79,7 +80,7 @@ impl MuvrixApp {
                             "Media you play will automatically appear here with durable resume timestamps.",
                         )
                         .size(12.5)
-                        .color(Color32::from_gray(140)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                     );
                 });
                 return;
@@ -95,9 +96,9 @@ impl MuvrixApp {
                 .show(ui, |ui| {
                     for entry in entries {
                         egui::Frame::NONE
-                            .fill(Color32::from_rgba_premultiplied(22, 25, 34, 200))
-                            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(45, 52, 68)))
-                            .corner_radius(4.0)
+                            .fill(BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 200))
+                            .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
+                            .corner_radius(crate::ui_components::RADIUS_CONTROL)
                             .inner_margin(egui::Margin::symmetric(12, 8))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
@@ -107,12 +108,12 @@ impl MuvrixApp {
                                             RichText::new(&entry.display_name)
                                                 .strong()
                                                 .size(13.5)
-                                                .color(Color32::from_gray(235)),
+                                                .color(BrandPalette::PRIMARY_TEXT),
                                         );
                                         ui.label(
                                             RichText::new(&entry.path)
                                                 .size(11.0)
-                                                .color(Color32::from_gray(130)),
+                                                .color(BrandPalette::SECONDARY_TEXT),
                                         );
 
                                         // Progress Bar
@@ -128,7 +129,7 @@ impl MuvrixApp {
                                             let pbar = egui::ProgressBar::new(progress)
                                                 .desired_width(200.0)
                                                 .desired_height(6.0)
-                                                .fill(Color32::from_rgb(60, 150, 245));
+                                                .fill(BrandPalette::ACCENT_BLUE);
                                             ui.add(pbar);
 
                                             let pos_str = format_timestamp(entry.last_position_sec);
@@ -137,21 +138,21 @@ impl MuvrixApp {
 
                                             ui.label(
                                                 RichText::new(format!(
-                                                    "{pos_str} / {dur_str} ({percent}%) · {}",
+                                                    "{pos_str} / {dur_str} ({percent}%), {}",
                                                     format_timestamp_relative(
                                                         entry.last_played_timestamp
                                                     )
                                                 ))
                                                 .monospace()
                                                 .size(11.0)
-                                                .color(Color32::from_gray(155)),
+                                                .color(BrandPalette::SECONDARY_TEXT),
                                             );
 
                                             if entry.completed {
                                                 ui.label(
                                                     RichText::new("Finished")
                                                         .size(10.5)
-                                                        .color(Color32::from_rgb(100, 210, 120)),
+                                                        .color(BrandPalette::OK_GREEN),
                                                 );
                                             }
                                         });

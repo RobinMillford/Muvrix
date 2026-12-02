@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, RichText, Stroke};
 use muvrix_core::browser::{EntryKind, MediaFilter, SortBy};
 use muvrix_core::network::{
     JellyfinProvider, NetworkConnection, NetworkProvider, NfsProvider, NfsVersion, PlexProvider,
@@ -24,7 +24,7 @@ impl MuvrixApp {
                 // Back / Forward / Parent / Refresh actions
                 let can_back = !self.media_browser.history_back.is_empty();
                 if ui
-                    .add_enabled(can_back, egui::Button::new(RichText::new("◀").size(14.0)))
+                    .add_enabled(can_back, egui::Button::new(RichText::new("<").size(14.0)))
                     .on_hover_text("Back")
                     .clicked()
                 {
@@ -35,7 +35,7 @@ impl MuvrixApp {
                 if ui
                     .add_enabled(
                         can_forward,
-                        egui::Button::new(RichText::new("▶").size(14.0)),
+                        egui::Button::new(RichText::new(">").size(14.0)),
                     )
                     .on_hover_text("Forward")
                     .clicked()
@@ -45,7 +45,7 @@ impl MuvrixApp {
 
                 let can_up = self.media_browser.current_dir.parent().is_some();
                 if ui
-                    .add_enabled(can_up, egui::Button::new(RichText::new("▲").size(14.0)))
+                    .add_enabled(can_up, egui::Button::new(RichText::new("^").size(14.0)))
                     .on_hover_text("Up to parent folder")
                     .clicked()
                 {
@@ -66,16 +66,16 @@ impl MuvrixApp {
                         let text = if is_current {
                             RichText::new(&name)
                                 .strong()
-                                .color(Color32::from_rgb(90, 180, 255))
+                                .color(BrandPalette::ACCENT_BLUE)
                         } else {
-                            RichText::new(&name).color(Color32::from_gray(180))
+                            RichText::new(&name).color(BrandPalette::SECONDARY_TEXT)
                         };
 
                         if ui.link(text).clicked() {
                             self.media_browser.navigate_to(path);
                             break;
                         }
-                        ui.label(RichText::new("/").color(Color32::from_gray(100)));
+                        ui.label(RichText::new("/").color(BrandPalette::BORDER_SLATE));
                     }
                 });
             });
@@ -86,7 +86,7 @@ impl MuvrixApp {
 
             // 2. Search Filter & Sort Controls
             ui.horizontal(|ui| {
-                icons::icon_label(ui, Icon::Search, 14.0, Color32::from_gray(160));
+                icons::icon_label(ui, Icon::Search, 14.0, BrandPalette::SECONDARY_TEXT);
                 ui.add(
                     egui::TextEdit::singleline(&mut self.media_browser.search_query)
                         .hint_text("Search media files in current folder...")
@@ -259,11 +259,11 @@ impl MuvrixApp {
                         .show(ctx, |ui| {
                             ui.vertical(|ui| {
                                 if is_dir {
-                                    if ui.button("📁 Open Folder").clicked() {
+                                    if ui.button("Open folder").clicked() {
                                         self.media_browser.navigate_to(path_buf.clone());
                                         close_menu = true;
                                     }
-                                    if ui.button("➕ Add as Media Library Root").clicked() {
+                                    if ui.button("Add as media library root").clicked() {
                                         let root = muvrix_core::database::LibraryRoot {
                                             id: 0,
                                             display_name: display_name.clone(),
@@ -283,19 +283,19 @@ impl MuvrixApp {
                                         close_menu = true;
                                     }
                                 } else {
-                                    if ui.button("▶ Play Now").clicked() {
+                                    if ui.button("Play now").clicked() {
                                         self.load_file(&path_str);
                                         self.current_view = AppView::Player;
                                         close_menu = true;
                                     }
-                                    if ui.button("➕ Enqueue to Playlist").clicked() {
+                                    if ui.button("Enqueue to playlist").clicked() {
                                         let _ = self.controller.playlist_append(&path_str);
                                         self.status_message =
                                             format!("Added to playlist: {display_name}");
                                         close_menu = true;
                                     }
                                 }
-                                if ui.button("📋 Copy Path").clicked() {
+                                if ui.button("Copy path").clicked() {
                                     ui.ctx().copy_text(path_str.clone());
                                     self.status_message = "Path copied to clipboard".to_string();
                                     close_menu = true;
@@ -314,14 +314,14 @@ impl MuvrixApp {
             if let Some(err) = browser_error {
                 ui.add_space(20.0);
                 ui.vertical_centered(|ui| {
-                    icons::icon_label(ui, Icon::Warning, 28.0, Color32::from_rgb(240, 90, 90));
+                    icons::icon_label(ui, Icon::Warning, 28.0, BrandPalette::DANGER_RED);
                     ui.add_space(8.0);
                     ui.label(
                         RichText::new("Failed to read directory")
                             .strong()
                             .size(15.0),
                     );
-                    ui.label(RichText::new(&err).color(Color32::from_gray(160)));
+                    ui.label(RichText::new(&err).color(BrandPalette::SECONDARY_TEXT));
                     ui.add_space(10.0);
                     if ui.button("Retry").clicked() {
                         self.media_browser.refresh();
@@ -378,7 +378,7 @@ impl MuvrixApp {
                                     egui::Frame::new()
                                         .fill(BrandPalette::SLATE_SURFACE)
                                         .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
-                                        .corner_radius(8.0)
+                                        .corner_radius(crate::ui_components::RADIUS_CONTROL)
                                         .inner_margin(egui::Margin::same(10))
                                         .show(ui, |ui| {
                                             let inner_w = (card_width - 24.0).max(120.0);
@@ -390,7 +390,7 @@ impl MuvrixApp {
                                                         ui,
                                                         Icon::Folder,
                                                         28.0,
-                                                        Color32::from_rgb(255, 195, 75),
+                                                        BrandPalette::GOLD,
                                                     );
                                                     ui.add_space(4.0);
                                                     ui.add(
@@ -433,7 +433,7 @@ impl MuvrixApp {
                                                         if entry.kind == EntryKind::VideoFile {
                                                             BrandPalette::ELECTRIC_LIME
                                                         } else {
-                                                            Color32::from_rgb(140, 230, 120)
+                                                            BrandPalette::OK_GREEN
                                                         };
                                                     icons::icon_label(ui, icon, 24.0, icon_col);
                                                     ui.add_space(4.0);
@@ -456,7 +456,7 @@ impl MuvrixApp {
                                                     ui.horizontal(|ui| {
                                                         if ui
                                                             .button(
-                                                                RichText::new("▶ Play")
+                                                                RichText::new("Play")
                                                                     .strong()
                                                                     .color(
                                                                         BrandPalette::ELECTRIC_LIME,
@@ -526,22 +526,22 @@ impl MuvrixApp {
                                 ui.label(
                                     RichText::new("Type")
                                         .strong()
-                                        .color(Color32::from_gray(160)),
+                                        .color(BrandPalette::SECONDARY_TEXT),
                                 );
                                 ui.label(
                                     RichText::new("Name")
                                         .strong()
-                                        .color(Color32::from_gray(160)),
+                                        .color(BrandPalette::SECONDARY_TEXT),
                                 );
                                 ui.label(
                                     RichText::new("Size")
                                         .strong()
-                                        .color(Color32::from_gray(160)),
+                                        .color(BrandPalette::SECONDARY_TEXT),
                                 );
                                 ui.label(
                                     RichText::new("Actions")
                                         .strong()
-                                        .color(Color32::from_gray(160)),
+                                        .color(BrandPalette::SECONDARY_TEXT),
                                 );
                                 ui.end_row();
 
@@ -552,18 +552,19 @@ impl MuvrixApp {
                                                 ui,
                                                 Icon::Folder,
                                                 15.0,
-                                                Color32::from_rgb(255, 195, 75),
+                                                BrandPalette::GOLD,
                                             );
                                             let name_label = ui.link(
                                                 RichText::new(&entry.name)
                                                     .strong()
-                                                    .color(Color32::from_rgb(230, 235, 245)),
+                                                    .color(BrandPalette::PRIMARY_TEXT),
                                             );
                                             if name_label.clicked() {
                                                 dir_to_open = Some(entry.path.clone());
                                             }
                                             ui.label(
-                                                RichText::new("-").color(Color32::from_gray(120)),
+                                                RichText::new("-")
+                                                    .color(BrandPalette::SECONDARY_TEXT),
                                             );
                                             ui.horizontal(|ui| {
                                                 if ui.button("Open").clicked() {
@@ -585,16 +586,16 @@ impl MuvrixApp {
                                                 Icon::AudioTrack
                                             };
                                             let icon_color = if entry.kind == EntryKind::VideoFile {
-                                                Color32::from_rgb(90, 185, 255)
+                                                BrandPalette::ACCENT_BLUE
                                             } else {
-                                                Color32::from_rgb(140, 230, 120)
+                                                BrandPalette::OK_GREEN
                                             };
 
                                             icons::icon_label(ui, icon, 14.0, icon_color);
 
                                             let name_btn = ui.link(
                                                 RichText::new(&entry.name)
-                                                    .color(Color32::from_gray(225)),
+                                                    .color(BrandPalette::PRIMARY_TEXT),
                                             );
                                             if name_btn.clicked() {
                                                 file_to_play =
@@ -604,9 +605,8 @@ impl MuvrixApp {
                                             let size_str = format_file_size(entry.size_bytes);
                                             ui.label(
                                                 RichText::new(size_str)
-                                                    .monospace()
                                                     .size(11.5)
-                                                    .color(Color32::from_gray(160)),
+                                                    .color(BrandPalette::SECONDARY_TEXT),
                                             );
 
                                             ui.horizontal(|ui| {
@@ -645,17 +645,16 @@ impl MuvrixApp {
                                             ui.end_row();
                                         }
                                         EntryKind::OtherFile => {
-                                            ui.label("·");
+                                            ui.label("/");
                                             ui.label(
                                                 RichText::new(&entry.name)
-                                                    .color(Color32::from_gray(140)),
+                                                    .color(BrandPalette::SECONDARY_TEXT),
                                             );
                                             let size_str = format_file_size(entry.size_bytes);
                                             ui.label(
                                                 RichText::new(size_str)
-                                                    .monospace()
                                                     .size(11.5)
-                                                    .color(Color32::from_gray(120)),
+                                                    .color(BrandPalette::SECONDARY_TEXT),
                                             );
                                             ui.label("");
                                             ui.end_row();

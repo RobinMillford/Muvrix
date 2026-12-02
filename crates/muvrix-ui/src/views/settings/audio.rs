@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText, Sense, StrokeKind};
+use eframe::egui::{self, RichText, Sense, StrokeKind};
 use muvrix_player::equalizer::{Bs2bPreset, EqualizerPreset, EqualizerSettings, EQ_FREQUENCIES};
 use muvrix_player::AudioChannelsSetting;
 
@@ -15,11 +15,11 @@ fn render_eq_frequency_response_curve(ui: &mut egui::Ui, eq: &EqualizerSettings)
     let painter = ui.painter_at(rect);
 
     // Obsidian Dark canvas
-    painter.rect_filled(rect, 4.0, Color32::from_rgb(8, 13, 18));
+    painter.rect_filled(rect, 4.0, BrandPalette::OBSIDIAN);
     painter.rect_stroke(
         rect,
         4.0,
-        egui::Stroke::new(1.0_f32, Color32::from_rgb(24, 33, 43)),
+        egui::Stroke::new(1.0_f32, BrandPalette::SLATE_SURFACE),
         StrokeKind::Inside,
     );
 
@@ -44,9 +44,9 @@ fn render_eq_frequency_response_curve(ui: &mut egui::Ui, eq: &EqualizerSettings)
         let y = top + plot_h * norm_y as f32;
         let is_zero = db == 0.0;
         let stroke_color = if is_zero {
-            Color32::from_rgba_unmultiplied(197, 243, 106, 110)
+            BrandPalette::with_alpha(BrandPalette::ELECTRIC_LIME, 110)
         } else {
-            Color32::from_rgba_unmultiplied(255, 255, 255, 18)
+            BrandPalette::with_alpha(BrandPalette::PRIMARY_TEXT, 18)
         };
         painter.line_segment(
             [egui::pos2(left, y), egui::pos2(right, y)],
@@ -58,9 +58,9 @@ fn render_eq_frequency_response_curve(ui: &mut egui::Ui, eq: &EqualizerSettings)
             label,
             egui::FontId::monospace(9.0),
             if is_zero {
-                Color32::from_rgb(197, 243, 106)
+                BrandPalette::ELECTRIC_LIME
             } else {
-                Color32::from_gray(120)
+                BrandPalette::SECONDARY_TEXT
             },
         );
     }
@@ -87,14 +87,17 @@ fn render_eq_frequency_response_curve(ui: &mut egui::Ui, eq: &EqualizerSettings)
         let x = left + plot_w * t;
         painter.line_segment(
             [egui::pos2(x, top), egui::pos2(x, bottom)],
-            egui::Stroke::new(0.5_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 18)),
+            egui::Stroke::new(
+                0.5_f32,
+                BrandPalette::with_alpha(BrandPalette::PRIMARY_TEXT, 18),
+            ),
         );
         painter.text(
             egui::pos2(x, bottom + 10.0),
             egui::Align2::CENTER_CENTER,
             label,
             egui::FontId::monospace(9.0),
-            Color32::from_gray(130),
+            BrandPalette::SECONDARY_TEXT,
         );
     }
 
@@ -113,7 +116,7 @@ fn render_eq_frequency_response_curve(ui: &mut egui::Ui, eq: &EqualizerSettings)
     // Shaded fill between 0 dB baseline and response curve
     if screen_points.len() > 1 {
         let mut fill_mesh = egui::Mesh::default();
-        let fill_color = Color32::from_rgba_unmultiplied(197, 243, 106, 26);
+        let fill_color = BrandPalette::with_alpha(BrandPalette::ELECTRIC_LIME, 26);
         for i in 0..screen_points.len() - 1 {
             let p1 = screen_points[i];
             let p2 = screen_points[i + 1];
@@ -149,7 +152,7 @@ fn render_eq_frequency_response_curve(ui: &mut egui::Ui, eq: &EqualizerSettings)
         // Response curve polyline in Electric Lime
         painter.add(egui::Shape::line(
             screen_points,
-            egui::Stroke::new(2.0_f32, Color32::from_rgb(197, 243, 106)),
+            egui::Stroke::new(2.0_f32, BrandPalette::ELECTRIC_LIME),
         ));
     }
 
@@ -172,16 +175,22 @@ fn render_eq_frequency_response_curve(ui: &mut egui::Ui, eq: &EqualizerSettings)
                     egui::pos2(hover_pos.x, top),
                     egui::pos2(hover_pos.x, bottom),
                 ],
-                egui::Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 70)),
+                egui::Stroke::new(
+                    1.0_f32,
+                    BrandPalette::with_alpha(BrandPalette::PRIMARY_TEXT, 70),
+                ),
             );
             painter.line_segment(
                 [egui::pos2(left, curve_y), egui::pos2(right, curve_y)],
-                egui::Stroke::new(0.75_f32, Color32::from_rgba_unmultiplied(197, 243, 106, 90)),
+                egui::Stroke::new(
+                    0.75_f32,
+                    BrandPalette::with_alpha(BrandPalette::ELECTRIC_LIME, 90),
+                ),
             );
             painter.circle_filled(
                 egui::pos2(hover_pos.x, curve_y),
                 3.5,
-                Color32::from_rgb(197, 243, 106),
+                BrandPalette::ELECTRIC_LIME,
             );
 
             // Frequency and Gain pill badge
@@ -191,11 +200,11 @@ fn render_eq_frequency_response_curve(ui: &mut egui::Ui, eq: &EqualizerSettings)
                 (curve_y - 20.0).max(top + 4.0),
             );
             let pill_rect = egui::Rect::from_min_size(pill_pos, egui::vec2(95.0, 16.0));
-            painter.rect_filled(pill_rect, 3.0, Color32::from_rgb(24, 33, 43));
+            painter.rect_filled(pill_rect, 3.0, BrandPalette::SLATE_SURFACE);
             painter.rect_stroke(
                 pill_rect,
                 3.0,
-                egui::Stroke::new(1.0_f32, Color32::from_rgb(197, 243, 106)),
+                egui::Stroke::new(1.0_f32, BrandPalette::ELECTRIC_LIME),
                 StrokeKind::Inside,
             );
             painter.text(
@@ -203,7 +212,7 @@ fn render_eq_frequency_response_curve(ui: &mut egui::Ui, eq: &EqualizerSettings)
                 egui::Align2::CENTER_CENTER,
                 text,
                 egui::FontId::monospace(9.5),
-                Color32::from_rgb(244, 245, 240),
+                BrandPalette::PRIMARY_TEXT,
             );
         }
     }
@@ -220,14 +229,14 @@ impl MuvrixApp {
                 RichText::new("1. 10-Band Parametric Equalizer & Frequency Response Curve")
                     .strong()
                     .size(14.0)
-                    .color(Color32::from_rgb(95, 185, 255)),
+                    .color(BrandPalette::ACCENT_BLUE),
             );
             ui.label(
                 RichText::new(
                     "High-fidelity peaking biquad equalizer with real-time transfer function visualization from 20 Hz to 20 kHz.",
                 )
                 .size(12.0)
-                .color(Color32::from_gray(160)),
+                .color(BrandPalette::SECONDARY_TEXT),
             );
 
             ui.add_space(4.0);
@@ -237,25 +246,24 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new("DSP Filter Engine:")
                         .size(11.0)
-                        .color(Color32::from_gray(140)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                 );
                 ui.label(
                     RichText::new("FFmpeg Biquad Cascade / libmpv af")
-                        .monospace()
                         .size(11.0)
-                        .color(Color32::from_rgb(147, 197, 253)),
+                        .color(BrandPalette::INFO_BLUE),
                 );
                 if self.equalizer_settings.has_clipping_risk() {
                     ui.label(
-                        RichText::new("⚠️ Digital Clipping Risk")
+                        RichText::new("Digital clipping risk")
                             .size(11.0)
-                            .color(Color32::from_rgb(251, 191, 36)),
+                            .color(BrandPalette::GOLD),
                     );
                 } else {
                     ui.label(
-                        RichText::new("✓ Headroom Safe")
+                        RichText::new("Headroom safe")
                             .size(11.0)
-                            .color(Color32::from_rgb(134, 239, 172)),
+                            .color(BrandPalette::OK_GREEN),
                     );
                 }
             });
@@ -324,9 +332,9 @@ impl MuvrixApp {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(
-                            "⚠️ Positive EQ gains may cause digital clipping with current preamp.",
+                            "Positive EQ gains may cause digital clipping with current preamp.",
                         )
-                        .color(Color32::from_rgb(251, 191, 36))
+                        .color(BrandPalette::GOLD)
                         .size(11.5),
                     );
                     let safe_preamp = self.equalizer_settings.calculate_safe_preamp();
@@ -367,7 +375,7 @@ impl MuvrixApp {
             ui.label(
                 RichText::new("Frequency Response (20 Hz – 20 kHz cumulative magnitude):")
                     .size(11.0)
-                    .color(Color32::from_gray(160)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
             render_eq_frequency_response_curve(ui, &self.equalizer_settings);
 
@@ -406,7 +414,7 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new("Band Q-Factors (Bandwidth: Higher = Sharper peak):")
                         .size(11.0)
-                        .color(Color32::from_gray(160)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                 );
                 ui.horizontal(|ui| {
                     for (i, &freq) in EQ_FREQUENCIES.iter().enumerate() {
@@ -489,14 +497,14 @@ impl MuvrixApp {
                     ui.label(
                         RichText::new(format!("{} Filter Bands", autoeq.filters.len()))
                             .size(11.5)
-                            .color(Color32::from_rgb(147, 197, 253)),
+                            .color(BrandPalette::INFO_BLUE),
                     );
                     ui.separator();
                     ui.label(
                         RichText::new(format!("Preamp: {:+.1} dB", autoeq.preamp_db))
                             .monospace()
                             .size(11.5)
-                            .color(Color32::from_gray(200)),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
 
                     if ui.button("Clear / Revert to Standard EQ").clicked() {
@@ -538,7 +546,7 @@ impl MuvrixApp {
             if let Some((ref msg, is_err)) = self.autoeq_status_msg {
                 ui.add_space(4.0);
                 let color = if is_err {
-                    Color32::from_rgb(255, 100, 100)
+                    BrandPalette::DANGER_RED
                 } else {
                     BrandPalette::ELECTRIC_LIME
                 };
@@ -603,7 +611,7 @@ impl MuvrixApp {
                 ))
                 .italics()
                 .size(11.0)
-                .color(Color32::from_gray(160)),
+                .color(BrandPalette::SECONDARY_TEXT),
             );
 
             if crossfeed_changed {
@@ -659,7 +667,7 @@ impl MuvrixApp {
                         RichText::new("EBU R128 Loudness Target Preset:")
                             .strong()
                             .size(11.5)
-                            .color(Color32::from_rgb(147, 197, 253)),
+                            .color(BrandPalette::INFO_BLUE),
                     );
 
                     // Preset Selector
@@ -687,7 +695,7 @@ impl MuvrixApp {
                             "Broadcast Target (-23.0 LUFS, -2.0 dBTP, 7.0 LU): -23.0 LUFS programme loudness (EBU R128); -1.0 dBTP linear PCM ceiling, -2.0 dBTP conservative ceiling for lossy codecs (EBU Tech 3343); 7.0 LU dynamic processing window (assessment parameter, not mandatory requirement).\nStreaming Music Target (-16.0 LUFS, -1.5 dBTP, 11.0 LU): Music-oriented streaming target aligned with AES TD1008 (2021) track-normalized music (-16 LUFS). (Note: AES TD1008 recommends -18 LUFS for speech/podcasts and -14 LUFS for album loudest tracks). Single-pass dynamic processing used for interactive playback.",
                         )
                         .size(10.5)
-                        .color(Color32::from_gray(150)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                     );
                     ui.add_space(4.0);
 
@@ -751,7 +759,7 @@ impl MuvrixApp {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new("● EBU R128 ACTIVE")
+                            RichText::new("EBU R128 active")
                                 .strong()
                                 .size(11.0)
                                 .color(BrandPalette::ELECTRIC_LIME),
@@ -760,7 +768,7 @@ impl MuvrixApp {
                             RichText::new(self.equalizer_settings.ebu_r128.build_filter_string())
                                 .monospace()
                                 .size(11.0)
-                                .color(Color32::from_gray(180)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
 
                         if ui.button("Reset to Broadcast (-23 LUFS)").clicked() {
@@ -778,7 +786,7 @@ impl MuvrixApp {
 
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new("● DYNAMICS ACTIVE")
+                            RichText::new("Dynamics active")
                                 .strong()
                                 .size(11.0)
                                 .color(BrandPalette::ELECTRIC_LIME),
@@ -786,7 +794,7 @@ impl MuvrixApp {
                         ui.label(
                             RichText::new(&telemetry.status_message)
                                 .size(11.5)
-                                .color(Color32::from_gray(180)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
                     });
 
@@ -805,11 +813,11 @@ impl MuvrixApp {
                         let painter = ui.painter_at(rect);
 
                         // Meter background track
-                        painter.rect_filled(rect, 3.0, Color32::from_rgb(16, 24, 32));
+                        painter.rect_filled(rect, 3.0, BrandPalette::SECONDARY_BG);
                         painter.rect_stroke(
                             rect,
                             3.0,
-                            egui::Stroke::new(1.0_f32, Color32::from_rgb(32, 43, 54)),
+                            egui::Stroke::new(1.0_f32, BrandPalette::ELEVATED_CARD),
                             StrokeKind::Inside,
                         );
 
@@ -821,9 +829,9 @@ impl MuvrixApp {
                                 egui::pos2(rect.max.x, rect.max.y),
                             );
                             let fill_color = if gr_db < -12.0 {
-                                Color32::from_rgb(239, 68, 68) // red
+                                BrandPalette::DANGER_RED // red
                             } else if gr_db < -6.0 {
-                                Color32::from_rgb(245, 158, 11) // amber
+                                BrandPalette::BOOKMARK // amber
                             } else {
                                 BrandPalette::ELECTRIC_LIME // lime green
                             };
@@ -850,22 +858,22 @@ impl MuvrixApp {
                     // Meter scale ticks
                     ui.horizontal(|ui| {
                         ui.add_space(95.0);
-                        ui.label(RichText::new("-24dB").size(9.0).color(Color32::from_gray(120)));
+                        ui.label(RichText::new("-24dB").size(9.0).color(BrandPalette::SECONDARY_TEXT));
                         ui.add_space(34.0);
-                        ui.label(RichText::new("-18dB").size(9.0).color(Color32::from_gray(120)));
+                        ui.label(RichText::new("-18dB").size(9.0).color(BrandPalette::SECONDARY_TEXT));
                         ui.add_space(34.0);
-                        ui.label(RichText::new("-12dB").size(9.0).color(Color32::from_gray(120)));
+                        ui.label(RichText::new("-12dB").size(9.0).color(BrandPalette::SECONDARY_TEXT));
                         ui.add_space(34.0);
-                        ui.label(RichText::new("-6dB").size(9.0).color(Color32::from_gray(120)));
+                        ui.label(RichText::new("-6dB").size(9.0).color(BrandPalette::SECONDARY_TEXT));
                         ui.add_space(34.0);
-                        ui.label(RichText::new("0dB").size(9.0).color(Color32::from_gray(120)));
+                        ui.label(RichText::new("0dB").size(9.0).color(BrandPalette::SECONDARY_TEXT));
                     });
                 }
                 muvrix_player::NormalizationMode::None => {
                     ui.label(
-                        RichText::new("○ Loudness Normalization Inactive (Bypassed)")
+                        RichText::new("Loudness normalization inactive (bypassed)")
                             .size(11.0)
-                            .color(Color32::from_gray(140)),
+                            .color(BrandPalette::SECONDARY_TEXT),
                     );
                 }
             }
@@ -875,7 +883,7 @@ impl MuvrixApp {
                 RichText::new("Architecture Note: EBU R128 normalization utilizes FFmpeg loudnorm to maintain consistent target LUFS across diverse media sources. Direct per-frame gain telemetry is monitored when exposed by the filter graph.")
                     .italics()
                     .size(10.5)
-                    .color(Color32::from_gray(140)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
 
             if norm_changed {
@@ -922,7 +930,7 @@ impl MuvrixApp {
                 RichText::new("Demuxer queue prefetch: Active (10.0s readahead window)")
                     .italics()
                     .size(11.0)
-                    .color(Color32::from_gray(160)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
         });
 
@@ -1098,7 +1106,7 @@ impl MuvrixApp {
                              Raise it to 130% for headroom (mpv's default maximum).",
                         )
                         .size(11.5)
-                        .color(Color32::from_gray(160)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                     );
                     if ui
                         .button("Use 130% ceiling")
@@ -1162,7 +1170,7 @@ impl MuvrixApp {
                             "Notice: Preferred device '{device_name}' disconnected; rerouted to '{fallback_device}'"
                         ))
                         .size(11.5)
-                        .color(Color32::from_rgb(251, 146, 60)),
+                        .color(BrandPalette::WARN_ORANGE),
                     );
                 }
                 muvrix_player::AudioRecoveryStatus::Recovered {
@@ -1175,7 +1183,7 @@ impl MuvrixApp {
                             "Restored: Reconnected to '{active_device}' (rerouted from '{was_device}')"
                         ))
                         .size(11.5)
-                        .color(Color32::from_rgb(74, 222, 128)),
+                        .color(BrandPalette::OK_GREEN),
                     );
                 }
                 muvrix_player::AudioRecoveryStatus::Degraded { reason } => {
@@ -1183,7 +1191,7 @@ impl MuvrixApp {
                     ui.label(
                         RichText::new(format!("Warning: {reason}"))
                             .size(11.5)
-                            .color(Color32::from_rgb(239, 68, 68)),
+                            .color(BrandPalette::DANGER_RED),
                     );
                 }
                 _ => {}

@@ -327,6 +327,23 @@ impl RenderEngine {
         self.last_video_rect
     }
 
+    /// mpv FBO id (diagnostic readback only; does not mutate state).
+    pub fn mpv_fbo(&self) -> glow::Framebuffer {
+        self.fbo.fbo()
+    }
+    /// mpv working-target texture id (diagnostic).
+    pub fn mpv_texture_id(&self) -> u32 {
+        self.fbo.texture().0.get()
+    }
+    /// mpv working-target internal format (diagnostic).
+    pub fn mpv_internal_format(&self) -> i32 {
+        self.fbo.internal_format()
+    }
+    /// `u_video_rect` last passed to compositing (diagnostic).
+    pub fn diag_video_rect(&self) -> [i32; 4] {
+        self.last_video_rect()
+    }
+
     /// True when the working target is a floating-point format.
     pub fn working_target_is_float(&self) -> bool {
         self.fbo.internal_format() == glow::RGBA16F as i32
@@ -626,6 +643,47 @@ impl RenderEngine {
                 draw_corr,
                 elapsed.as_micros() as i64,
             );
+            // M3 diagnostic (env-gated, non-mutating, no production change):
+            // Stage A — immediately after libmpv renders into its FBO.
+            if crate::render_diagnostics::enabled() {
+                eprintln!(
+                    "m3diag: Stage A attempting frame={} fbo={} tex={} {}x{} fmt=0x{:x}",
+                    self.frame_count,
+                    self.fbo.fbo().0.get(),
+                    self.fbo.texture().0.get(),
+                    width,
+                    height,
+                    self.fbo.internal_format()
+                );
+                let rect = self.diag_video_rect();
+                if let Some(cap) = crate::render_diagnostics::capture_stage(
+                    gl,
+                    Some(self.fbo.fbo()),
+                    crate::render_diagnostics::STAGE_A_MPV_FBO,
+                    self.frame_count,
+                    width as u32,
+                    height as u32,
+                    self.fbo.internal_format(),
+                    if self.working_target_is_float() {
+                        "pq-rgba16f-or-float"
+                    } else {
+                        "sdr-rgba8"
+                    },
+                    self.fbo.texture().0.get(),
+                    rect,
+                    width as u32,
+                    height as u32,
+                    self.working_target_is_float(),
+                ) {
+                    eprintln!(
+                        "m3diag: Stage A emitted png={:?} raw={:?}",
+                        cap.png_path, cap.raw_path
+                    );
+                    crate::render_diagnostics::append_manifest(&cap);
+                } else {
+                    eprintln!("m3diag: Stage A capture_stage returned None");
+                }
+            }
             let target_state = match &frame {
                 Ok(info) if info.valid => 1,
                 Ok(_) => 0,

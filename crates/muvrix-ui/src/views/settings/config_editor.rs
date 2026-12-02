@@ -1,6 +1,7 @@
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 
 use crate::app::MuvrixApp;
+use crate::branding::BrandPalette;
 use crate::config_editor::ConfigEditorFile;
 use crate::ui_components;
 
@@ -12,14 +13,14 @@ impl MuvrixApp {
                             RichText::new("Sandboxed libmpv Configuration")
                                 .strong()
                                 .size(14.0)
-                                .color(Color32::from_rgb(95, 185, 255)),
+                                .color(BrandPalette::ACCENT_BLUE),
                         );
                         ui.label(
                             RichText::new(
                                 "Edit mpv.conf or input.conf in Muvrix's config directory. Applying mpv.conf issues load-config-file.",
                             )
                             .size(11.5)
-                            .color(Color32::from_gray(150)),
+                            .color(BrandPalette::SECONDARY_TEXT),
                         );
                         ui.horizontal(|ui| {
                             for file in [ConfigEditorFile::MpvConf, ConfigEditorFile::InputConf] {
@@ -50,7 +51,7 @@ impl MuvrixApp {
                                 ui.label(
                                     RichText::new(&self.config_editor_status)
                                         .size(11.0)
-                                        .color(Color32::from_gray(170)),
+                                        .color(BrandPalette::SECONDARY_TEXT),
                                 );
                             }
                         });

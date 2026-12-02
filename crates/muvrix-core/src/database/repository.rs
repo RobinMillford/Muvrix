@@ -1238,6 +1238,26 @@ impl Repository {
     // User Bookmarks
     // -------------------------------------------------------------------------
 
+    /// Aggregate library totals over every indexed item, unfiltered.
+    pub fn library_stats(conn: &Connection) -> Result<LibraryStats> {
+        conn.query_row(
+            "SELECT COUNT(*), \
+             COALESCE(SUM(CASE WHEN mi.media_type = 'video' THEN 1 ELSE 0 END), 0), \
+             COALESCE(SUM(CASE WHEN mi.media_type = 'audio' THEN 1 ELSE 0 END), 0), \
+             COALESCE(SUM(mi.file_size), 0) \
+             FROM media_items mi",
+            [],
+            |row| {
+                Ok(LibraryStats {
+                    total_items: row.get::<_, i64>(0)?.max(0) as u64,
+                    total_videos: row.get::<_, i64>(1)?.max(0) as u64,
+                    total_audio: row.get::<_, i64>(2)?.max(0) as u64,
+                    total_bytes: row.get::<_, i64>(3)?.max(0) as u64,
+                })
+            },
+        )
+    }
+
     pub fn insert_bookmark(
         conn: &Connection,
         media_id: i64,
@@ -2056,5 +2076,58 @@ impl Repository {
             created_at: row.get(14)?,
             updated_at: row.get(15)?,
         })
+    }
+}
+
+#[cfg(test)]
+mod library_stats_tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    fn db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE media_items (
+                id INTEGER PRIMARY KEY,
+                media_type TEXT NOT NULL,
+                file_size INTEGER NOT NULL DEFAULT 0
+            );",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn library_stats_counts_all_unfiltered_and_sums_bytes() {
+        let conn = db();
+        conn.execute(
+            "INSERT INTO media_items (media_type, file_size) VALUES ('video', 1000)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO media_items (media_type, file_size) VALUES ('video', 2500)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO media_items (media_type, file_size) VALUES ('audio', 700)",
+            [],
+        )
+        .unwrap();
+
+        let stats = Repository::library_stats(&conn).unwrap();
+        assert_eq!(stats.total_items, 3);
+        assert_eq!(stats.total_videos, 2);
+        assert_eq!(stats.total_audio, 1);
+        assert_eq!(stats.total_bytes, 4200);
+    }
+
+    #[test]
+    fn library_stats_empty_library_is_zero_not_error() {
+        let conn = db();
+        let stats = Repository::library_stats(&conn).unwrap();
+        assert_eq!(stats, LibraryStats::default());
+        assert_eq!(stats.total_bytes, 0);
     }
 }

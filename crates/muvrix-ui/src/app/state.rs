@@ -161,6 +161,9 @@ pub struct MuvrixApp {
     pub(crate) wake_bridge: Arc<WakeBridge>,
     /// Diagnostics: last known viewport flags `(focused, minimized, fullscreen)`.
     pub(crate) viewport_flags: (Option<bool>, Option<bool>, Option<bool>),
+    /// Actual `viewport.inner_size()` (physical px) last seen; for capture
+    /// resolution synchronization (no arbitrary sleeps; verify ack).
+    pub(crate) viewport_inner_size: Option<egui::Vec2>,
 
     // Phase 0.7 navigation and feature state
     pub(crate) current_view: AppView,
@@ -428,6 +431,9 @@ pub struct MuvrixApp {
     pub(crate) is_cinema_mode: bool,
     /// Opacity of the floating player HUD (0.0 hidden … 1.0 fully visible).
     pub(crate) overlay_alpha: f32,
+    /// Reduced-motion accessibility fallback: disable HUD/OSD easing and egui
+    /// animations (`Style::animation_time = 0`). Transitions become instant.
+    pub reduce_motion: bool,
     /// Screen rect of the bottom deck from the previous frame, used for real
     /// pointer hit-testing instead of a guessed band.
     pub(crate) deck_rect: Option<egui::Rect>,

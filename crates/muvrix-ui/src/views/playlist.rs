@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, Vec2};
+use eframe::egui::{self, Rect, RichText, Sense, Stroke, Vec2};
 
 use crate::app::MuvrixApp;
 use crate::branding::BrandPalette;
@@ -13,7 +13,7 @@ impl MuvrixApp {
                 RichText::new("Saved Playlists")
                     .strong()
                     .size(14.0)
-                    .color(Color32::from_rgb(95, 185, 255)),
+                    .color(BrandPalette::ACCENT_BLUE),
             );
             let playlists = self.db.list_playlists().unwrap_or_default();
             ui.horizontal(|ui| {
@@ -86,7 +86,7 @@ impl MuvrixApp {
                     RichText::new("No saved playlists yet.")
                         .italics()
                         .size(11.5)
-                        .color(Color32::from_gray(140)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                 );
             } else {
                 ui.horizontal_wrapped(|ui| {
@@ -107,7 +107,7 @@ impl MuvrixApp {
 
             if let Some(id) = self.selected_persistent_playlist {
                 ui.horizontal(|ui| {
-                    if ui.button("▶ Play All").clicked() {
+                    if ui.button("Play all").clicked() {
                         match self.play_saved_playlist(id) {
                             Ok(()) => {
                                 self.playlist_status = Some("Playing saved playlist".to_string())
@@ -156,16 +156,16 @@ impl MuvrixApp {
                             RichText::new(&entry.path)
                                 .monospace()
                                 .size(10.0)
-                                .color(Color32::from_gray(140)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("✖").clicked() {
+                            if ui.button("Remove").clicked() {
                                 remove = Some(entry.id);
                             }
-                            if ui.button("▼").clicked() {
+                            if ui.button("Down").clicked() {
                                 move_down = Some(entry.id);
                             }
-                            if ui.button("▲").clicked() {
+                            if ui.button("Up").clicked() {
                                 move_up = Some(entry.id);
                             }
                         });
@@ -192,7 +192,7 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new(status)
                         .size(11.0)
-                        .color(Color32::from_rgb(125, 211, 252)),
+                        .color(BrandPalette::INFO_BLUE),
                 );
             }
 
@@ -245,7 +245,7 @@ impl MuvrixApp {
                         ui.label(
                             RichText::new("Are you sure you want to delete this playlist?")
                                 .strong()
-                                .color(Color32::from_rgb(255, 100, 100)),
+                                .color(BrandPalette::DANGER_RED),
                         );
                         ui.label("This action cannot be undone.");
                         ui.add_space(10.0);
@@ -253,7 +253,7 @@ impl MuvrixApp {
                             if ui
                                 .button(
                                     RichText::new("Delete")
-                                        .color(Color32::from_rgb(255, 80, 80))
+                                        .color(BrandPalette::DANGER_RED)
                                         .strong(),
                                 )
                                 .clicked()
@@ -288,14 +288,14 @@ impl MuvrixApp {
                                 "Are you sure you want to remove all items from this playlist?",
                             )
                             .strong()
-                            .color(Color32::from_rgb(255, 180, 50)),
+                            .color(BrandPalette::WARN_ORANGE),
                         );
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
                             if ui
                                 .button(
                                     RichText::new("Clear All Items")
-                                        .color(Color32::from_rgb(255, 100, 100))
+                                        .color(BrandPalette::DANGER_RED)
                                         .strong(),
                                 )
                                 .clicked()
@@ -543,7 +543,7 @@ impl MuvrixApp {
 
             // Header Toolbar
             ui.horizontal(|ui| {
-                icons::icon_label(ui, Icon::Playlist, 18.0, Color32::from_rgb(85, 175, 255));
+                icons::icon_label(ui, Icon::Playlist, 18.0, BrandPalette::ACCENT_BLUE);
                 ui.label(
                     RichText::new(format!("Playback Queue ({playlist_count} items)"))
                         .strong()
@@ -660,11 +660,11 @@ impl MuvrixApp {
                         let frame_color = if is_active {
                             BrandPalette::CARD_SURFACE
                         } else if is_drag_source {
-                            Color32::from_rgba_premultiplied(45, 65, 85, 200)
+                            BrandPalette::with_alpha(BrandPalette::BORDER_SLATE, 200)
                         } else if idx % 2 == 0 {
-                            Color32::from_rgba_premultiplied(24, 35, 44, 180)
+                            BrandPalette::with_alpha(BrandPalette::SLATE_SURFACE, 180)
                         } else {
-                            Color32::from_rgba_premultiplied(17, 26, 34, 180)
+                            BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 180)
                         };
 
                         let border_stroke = if is_drag_target {
@@ -678,7 +678,7 @@ impl MuvrixApp {
                         let row_resp = egui::Frame::NONE
                             .fill(frame_color)
                             .stroke(border_stroke)
-                            .corner_radius(4.0)
+                            .corner_radius(crate::ui_components::RADIUS_CONTROL)
                             .inner_margin(egui::Margin::symmetric(10, 6))
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
@@ -691,7 +691,7 @@ impl MuvrixApp {
                                                 .color(if is_drag_source {
                                                     BrandPalette::ELECTRIC_LIME
                                                 } else {
-                                                    Color32::from_gray(160)
+                                                    BrandPalette::SECONDARY_TEXT
                                                 }),
                                         )
                                         .sense(egui::Sense::click_and_drag()),
@@ -709,13 +709,13 @@ impl MuvrixApp {
                                             ui,
                                             Icon::Play,
                                             14.0,
-                                            Color32::from_rgb(80, 190, 255),
+                                            BrandPalette::ACCENT_BLUE,
                                         );
                                     } else {
                                         ui.label(
                                             RichText::new(format!("{:02}", idx + 1))
                                                 .monospace()
-                                                .color(Color32::from_gray(130)),
+                                                .color(BrandPalette::SECONDARY_TEXT),
                                         );
                                     }
 
@@ -728,11 +728,7 @@ impl MuvrixApp {
                                         .unwrap_or(&item.filename);
                                     let title = item.title.as_deref().unwrap_or(filename);
 
-                                    let title_color = if is_active {
-                                        Color32::WHITE
-                                    } else {
-                                        Color32::from_gray(220)
-                                    };
+                                    let title_color = BrandPalette::PRIMARY_TEXT;
 
                                     let title_btn = ui.link(
                                         RichText::new(title)
@@ -758,7 +754,7 @@ impl MuvrixApp {
 
                                             if idx + 1 < playlist_count
                                                 && ui
-                                                    .button("▼")
+                                                    .button("Down")
                                                     .on_hover_text("Move down in queue")
                                                     .clicked()
                                             {
@@ -767,7 +763,7 @@ impl MuvrixApp {
 
                                             if idx > 0
                                                 && ui
-                                                    .button("▲")
+                                                    .button("Up")
                                                     .on_hover_text("Move up in queue")
                                                     .clicked()
                                             {
@@ -916,12 +912,7 @@ impl MuvrixApp {
                         let current_pos = self.controller.playlist_pos();
 
                         ui.horizontal(|ui| {
-                            icons::icon_label(
-                                ui,
-                                Icon::Playlist,
-                                16.0,
-                                Color32::from_rgb(85, 175, 255),
-                            );
+                            icons::icon_label(ui, Icon::Playlist, 16.0, BrandPalette::ACCENT_BLUE);
                             ui.label(RichText::new(format!("Queue ({playlist_count})")).strong());
 
                             ui.with_layout(
@@ -951,7 +942,7 @@ impl MuvrixApp {
                                 ui.label(
                                     RichText::new("Queue is empty")
                                         .size(13.0)
-                                        .color(Color32::from_gray(160)),
+                                        .color(BrandPalette::SECONDARY_TEXT),
                                 );
                                 ui.add_space(8.0);
                                 if ui.button("Add Files...").clicked() {
@@ -977,11 +968,11 @@ impl MuvrixApp {
                                     let is_drag_target = self.playlist_drag_target_idx == Some(idx);
 
                                     let bg_color = if is_active {
-                                        Color32::from_rgba_premultiplied(30, 60, 110, 240)
+                                        BrandPalette::with_alpha(BrandPalette::BADGE_BLUE, 240)
                                     } else if is_drag_source {
-                                        Color32::from_rgba_premultiplied(45, 65, 85, 200)
+                                        BrandPalette::with_alpha(BrandPalette::BORDER_SLATE, 200)
                                     } else {
-                                        Color32::from_rgba_premultiplied(22, 25, 32, 180)
+                                        BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 180)
                                     };
 
                                     let border_stroke = if is_drag_target {
@@ -1007,7 +998,7 @@ impl MuvrixApp {
                                                                 .color(if is_drag_source {
                                                                     BrandPalette::ELECTRIC_LIME
                                                                 } else {
-                                                                    Color32::from_gray(150)
+                                                                    BrandPalette::SECONDARY_TEXT
                                                                 }),
                                                         )
                                                         .sense(egui::Sense::click_and_drag()),
@@ -1024,14 +1015,14 @@ impl MuvrixApp {
                                                         ui,
                                                         Icon::Play,
                                                         12.0,
-                                                        Color32::from_rgb(80, 190, 255),
+                                                        BrandPalette::ACCENT_BLUE,
                                                     );
                                                 } else {
                                                     ui.label(
                                                         RichText::new(format!("{}", idx + 1))
                                                             .monospace()
                                                             .size(11.0)
-                                                            .color(Color32::from_gray(140)),
+                                                            .color(BrandPalette::SECONDARY_TEXT),
                                                     );
                                                 }
 
@@ -1040,11 +1031,7 @@ impl MuvrixApp {
                                                     .and_then(|n| n.to_str())
                                                     .unwrap_or(&item.filename);
 
-                                                let text_color = if is_active {
-                                                    Color32::WHITE
-                                                } else {
-                                                    Color32::from_gray(215)
-                                                };
+                                                let text_color = BrandPalette::PRIMARY_TEXT;
 
                                                 let btn = ui.link(
                                                     RichText::new(filename)

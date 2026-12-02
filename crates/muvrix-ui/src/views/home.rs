@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText, Stroke, Vec2};
+use eframe::egui::{self, RichText, Stroke, Vec2};
 
 use crate::app::{format_timestamp, MuvrixApp};
 use crate::branding::{self, BrandPalette};
@@ -32,7 +32,7 @@ impl MuvrixApp {
                                 );
                                 ui.label(
                                     RichText::new(
-                                        "Modern Native Media Player · Powered by libmpv 0.42.0",
+                                        "Modern native media player, powered by libmpv 0.42.0",
                                     )
                                     .size(13.0)
                                     .color(BrandPalette::SECONDARY_TEXT),
@@ -124,7 +124,7 @@ impl MuvrixApp {
                                             let title = item.metadata.as_ref().and_then(|m| m.title.as_deref()).unwrap_or(&item.item.file_name);
                                             ui.label(RichText::new(title).size(12.5).color(BrandPalette::PRIMARY_TEXT));
                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if ui.button(RichText::new("▶ Play").strong().color(BrandPalette::ELECTRIC_LIME)).clicked() {
+                                                if ui.button(RichText::new("Play").strong().color(BrandPalette::ELECTRIC_LIME)).clicked() {
                                                     play_file = Some((item.item.canonical_path.clone(), None));
                                                 }
                                                 ui.label(RichText::new(format_file_size(item.item.file_size)).size(11.0).color(BrandPalette::MUTED_TEXT));
@@ -138,15 +138,15 @@ impl MuvrixApp {
                                     ui.label(
                                         RichText::new(format!("Audio Tracks ({})", self.global_search_audio.len()))
                                             .strong()
-                                            .color(Color32::from_rgb(140, 230, 120)),
+                                            .color(BrandPalette::OK_GREEN),
                                     );
                                     for item in &self.global_search_audio {
                                         ui.horizontal(|ui| {
-                                            icons::icon_label(ui, Icon::AudioTrack, 14.0, Color32::from_rgb(140, 230, 120));
+                                            icons::icon_label(ui, Icon::AudioTrack, 14.0, BrandPalette::OK_GREEN);
                                             let title = item.metadata.as_ref().and_then(|m| m.title.as_deref()).unwrap_or(&item.item.file_name);
                                             ui.label(RichText::new(title).size(12.5).color(BrandPalette::PRIMARY_TEXT));
                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if ui.button(RichText::new("▶ Play").strong()).clicked() {
+                                                if ui.button(RichText::new("Play").strong()).clicked() {
                                                     play_file = Some((item.item.canonical_path.clone(), None));
                                                 }
                                                 ui.label(RichText::new(format_file_size(item.item.file_size)).size(11.0).color(BrandPalette::MUTED_TEXT));
@@ -160,11 +160,11 @@ impl MuvrixApp {
                                     ui.label(
                                         RichText::new(format!("Playlists ({})", self.global_search_playlists.len()))
                                             .strong()
-                                            .color(Color32::from_rgb(95, 185, 255)),
+                                            .color(BrandPalette::ACCENT_BLUE),
                                     );
                                     for pl in &self.global_search_playlists {
                                         ui.horizontal(|ui| {
-                                            icons::icon_label(ui, Icon::Playlist, 14.0, Color32::from_rgb(95, 185, 255));
+                                            icons::icon_label(ui, Icon::Playlist, 14.0, BrandPalette::ACCENT_BLUE);
                                             ui.label(RichText::new(&pl.name).size(12.5).color(BrandPalette::PRIMARY_TEXT));
                                             ui.label(RichText::new(format!("({} items)", pl.item_count)).size(11.0).color(BrandPalette::MUTED_TEXT));
                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -183,65 +183,41 @@ impl MuvrixApp {
                     }
 
                     // 1b. Library Overview Statistics Bar
-                    let video_count = self
-                        .library_items
-                        .iter()
-                        .filter(|i| i.item.media_type == muvrix_core::database::MediaType::Video)
-                        .count();
-                    let audio_count = self
-                        .library_items
-                        .iter()
-                        .filter(|i| i.item.media_type == muvrix_core::database::MediaType::Audio)
-                        .count();
-                    let total_bytes: u64 =
-                        self.library_items.iter().map(|item| item.item.file_size).sum();
+                    //
+                    // Root cause fix: statistics were derived from
+                    // `self.library_items`, which holds only the current
+                    // filtered + paginated page (<=24 items) and can be empty
+                    // before the async scan populates it — producing a false
+                    // "0 Videos / 0 Audio / 0 Indexed / 0 Playlists" while the
+                    // Browser (same `library_items`, but filtered) shows media.
+                    // Source totals from the database over *all* indexed media,
+                    // unfiltered and unpaginated. Nothing is hardcoded.
+                    // NOTE: "Playlists" here = saved library playlists in the
+                    // DB; the navbar "Playlist (N)" is the *playback queue*
+                    // length (`controller.playlist_count()`), a separate thing.
+                    let stats = self.db.library_stats().unwrap_or_default();
+                    let video_count = stats.total_videos as usize;
+                    let audio_count = stats.total_audio as usize;
+                    let total_bytes: u64 = stats.total_bytes;
                     let playlist_count = self.db.list_playlists().map(|p| p.len()).unwrap_or(0);
 
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 10.0;
-                        let stat_pill = |ui: &mut egui::Ui, icon: Icon, count: &str, label: &str| {
-                                egui::Frame::new()
-                                    .fill(BrandPalette::ELEVATED_SURFACE)
-                                    .stroke(egui::Stroke::new(1.0_f32, BrandPalette::SLATE_DIVIDER))
-                                    .corner_radius(6.0_f32)
-                                    .inner_margin(egui::Margin::symmetric(10, 5))
-                                    .show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            icons::icon_label(
-                                                ui,
-                                                icon,
-                                                13.0,
-                                                BrandPalette::ELECTRIC_LIME,
-                                            );
-                                            ui.label(
-                                                RichText::new(count)
-                                                    .strong()
-                                                    .size(12.0)
-                                                    .color(BrandPalette::IVORY_TEXT),
-                                            );
-                                            ui.label(
-                                                RichText::new(label)
-                                                    .size(11.0)
-                                                    .color(BrandPalette::MUTED_TEXT),
-                                            );
-                                        });
-                                    });
-                            };
-
-                        stat_pill(ui, Icon::Play, &video_count.to_string(), "Videos");
-                        stat_pill(
+                        // Reusable shared `stat_card`; no ad-hoc styling.
+                        ui_components::stat_card(ui, Icon::Play, &video_count.to_string(), "Videos");
+                        ui_components::stat_card(
                             ui,
                             Icon::AudioTrack,
                             &audio_count.to_string(),
                             "Audio Tracks",
                         );
-                        stat_pill(
+                        ui_components::stat_card(
                             ui,
                             Icon::Folder,
                             &format_file_size(total_bytes),
                             "Indexed",
                         );
-                        stat_pill(
+                        ui_components::stat_card(
                             ui,
                             Icon::Playlist,
                             &playlist_count.to_string(),
@@ -407,7 +383,7 @@ impl MuvrixApp {
                                 ui.add_space(8.0);
                                 if ui
                                     .button(
-                                        RichText::new("Next ▶")
+                                        RichText::new("Next")
                                             .size(12.0)
                                             .color(BrandPalette::PRIMARY_TEXT),
                                     )
@@ -418,7 +394,7 @@ impl MuvrixApp {
                                 }
                                 if ui
                                     .button(
-                                        RichText::new("◀ Prev")
+                                        RichText::new("Prev")
                                             .size(12.0)
                                             .color(BrandPalette::PRIMARY_TEXT),
                                     )
@@ -493,7 +469,7 @@ impl MuvrixApp {
                                                         ui,
                                                         "Missing File",
                                                         BrandPalette::OBSIDIAN,
-                                                        Color32::from_rgb(220, 100, 100),
+                                                        BrandPalette::DANGER_RED,
                                                     );
                                                 }
 
@@ -514,7 +490,7 @@ impl MuvrixApp {
                                                 ui.horizontal(|ui| {
                                                     ui.label(
                                                         RichText::new(format!(
-                                                            "{:.0}% · {} / {}",
+                                                            "{:.0}%  {} / {}",
                                                             progress * 100.0,
                                                             format_timestamp(
                                                                 entry.last_position_sec
@@ -531,7 +507,7 @@ impl MuvrixApp {
                                                     if file_exists {
                                                         if ui
                                                             .button(
-                                                                RichText::new("▶ Resume")
+                                                                RichText::new("Resume")
                                                                     .color(
                                                                         BrandPalette::ELECTRIC_LIME,
                                                                     )
@@ -661,7 +637,7 @@ impl MuvrixApp {
                                         |ui| {
                                             if ui
                                                 .button(
-                                                    RichText::new("▶ Play")
+                                                    RichText::new("Play")
                                                         .color(BrandPalette::ELECTRIC_LIME)
                                                         .strong(),
                                                 )
@@ -709,7 +685,7 @@ impl MuvrixApp {
                                     let title = item.metadata.as_ref().and_then(|m| m.title.as_deref()).unwrap_or(&item.item.file_name);
                                     ui.label(RichText::new(title).size(12.5).color(BrandPalette::PRIMARY_TEXT));
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.button(RichText::new("▶ Play").color(BrandPalette::ELECTRIC_LIME).strong()).clicked() {
+                                        if ui.button(RichText::new("Play").color(BrandPalette::ELECTRIC_LIME).strong()).clicked() {
                                             play_file = Some((item.item.canonical_path.clone(), None));
                                         }
                                         ui.label(RichText::new(format_file_size(item.item.file_size)).size(11.0).color(BrandPalette::MUTED_TEXT));
@@ -733,11 +709,11 @@ impl MuvrixApp {
                         ui_components::card_frame().show(ui, |ui| {
                             for item in self.home_favorites.iter().take(4) {
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new("★").color(Color32::from_rgb(255, 200, 50)));
+                                    ui.label(RichText::new("★").color(BrandPalette::GOLD));
                                     let title = item.metadata.as_ref().and_then(|m| m.title.as_deref()).unwrap_or(&item.item.file_name);
                                     ui.label(RichText::new(title).size(12.5).color(BrandPalette::PRIMARY_TEXT));
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.button(RichText::new("▶ Play").color(BrandPalette::ELECTRIC_LIME).strong()).clicked() {
+                                        if ui.button(RichText::new("Play").color(BrandPalette::ELECTRIC_LIME).strong()).clicked() {
                                             play_file = Some((item.item.canonical_path.clone(), None));
                                         }
                                     });
@@ -764,7 +740,7 @@ impl MuvrixApp {
                                     let title = item.metadata.as_ref().and_then(|m| m.title.as_deref()).unwrap_or(&item.item.file_name);
                                     ui.label(RichText::new(title).size(12.5).color(BrandPalette::PRIMARY_TEXT));
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.button(RichText::new("▶ Play").color(BrandPalette::ELECTRIC_LIME).strong()).clicked() {
+                                        if ui.button(RichText::new("Play").color(BrandPalette::ELECTRIC_LIME).strong()).clicked() {
                                             play_file = Some((item.item.canonical_path.clone(), None));
                                         }
                                         if let Some(ref m) = item.metadata {
@@ -796,7 +772,7 @@ impl MuvrixApp {
                                     let title = item.metadata.as_ref().and_then(|m| m.title.as_deref()).unwrap_or(&item.item.file_name);
                                     ui.label(RichText::new(title).size(12.5).color(BrandPalette::PRIMARY_TEXT));
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.button(RichText::new("▶ Play").color(BrandPalette::ELECTRIC_LIME).strong()).clicked() {
+                                        if ui.button(RichText::new("Play").color(BrandPalette::ELECTRIC_LIME).strong()).clicked() {
                                             play_file = Some((item.item.canonical_path.clone(), None));
                                         }
                                         ui.label(RichText::new(format_file_size(item.item.file_size)).size(11.0).color(BrandPalette::MUTED_TEXT));

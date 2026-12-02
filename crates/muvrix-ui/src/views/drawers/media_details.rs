@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use muvrix_player::SeekMode;
 
 use crate::app::{format_timestamp, MuvrixApp};
@@ -50,10 +50,10 @@ impl MuvrixApp {
                     RichText::new("Media Details")
                         .strong()
                         .size(15.0)
-                        .color(Color32::from_rgb(85, 175, 255)),
+                        .color(BrandPalette::ACCENT_BLUE),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("✖").on_hover_text("Close details").clicked() {
+                    if ui.button("Close").on_hover_text("Close details").clicked() {
                         close_drawer = true;
                     }
                 });
@@ -77,13 +77,13 @@ impl MuvrixApp {
 
                     // Actions
                     ui.horizontal(|ui| {
-                        if ui.button(RichText::new("▶ Play Now").strong()).clicked() {
+                        if ui.button(RichText::new("Play Now").strong()).clicked() {
                             play_path = Some(item_view.item.canonical_path.clone());
                         }
-                        if ui.button("➕ Enqueue").clicked() {
+                        if ui.button("Enqueue").clicked() {
                             enqueue_path = Some(item_view.item.canonical_path.clone());
                         }
-                        if ui.button("💾 Save to Playlist").clicked() {
+                        if ui.button("Save to Playlist").clicked() {
                             persistent_save = Some((
                                 item_view.item.canonical_path.clone(),
                                 item_view
@@ -181,7 +181,7 @@ impl MuvrixApp {
                                     .color(BrandPalette::SECONDARY_TEXT),
                             );
                             if ui
-                                .button("📋")
+                                .button("Copy")
                                 .on_hover_text("Copy path to clipboard")
                                 .clicked()
                             {
@@ -208,7 +208,7 @@ impl MuvrixApp {
                                 );
                                 let v_codec = meta.video_codec.as_deref().unwrap_or("H.264 / AVC");
                                 ui.label(
-                                    RichText::new(v_codec.to_uppercase())
+                                    RichText::new(v_codec)
                                         .strong()
                                         .color(BrandPalette::PRIMARY_TEXT),
                                 );
@@ -304,7 +304,7 @@ impl MuvrixApp {
                                 );
                                 let a_codec = meta.audio_codec.as_deref().unwrap_or("AAC");
                                 ui.label(
-                                    RichText::new(a_codec.to_uppercase())
+                                    RichText::new(a_codec)
                                         .strong()
                                         .color(BrandPalette::PRIMARY_TEXT),
                                 );
@@ -413,21 +413,21 @@ impl MuvrixApp {
                         RichText::new("Tags")
                             .strong()
                             .size(12.5)
-                            .color(Color32::from_gray(210)),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
                     if item_view.tags.is_empty() {
                         ui.label(
                             RichText::new("No tags attached")
                                 .italics()
                                 .size(11.0)
-                                .color(Color32::from_gray(140)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
                     } else {
                         ui.horizontal_wrapped(|ui| {
                             for tag in &item_view.tags {
                                 ui.label(
                                     RichText::new(format!("#{}", tag))
-                                        .color(Color32::from_rgb(100, 180, 255))
+                                        .color(BrandPalette::ACCENT_BLUE)
                                         .size(11.5),
                                 );
                             }
@@ -443,7 +443,7 @@ impl MuvrixApp {
                         RichText::new("Saved Bookmarks")
                             .strong()
                             .size(12.5)
-                            .color(Color32::from_gray(210)),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
                     let bookmarks = self
                         .db
@@ -454,7 +454,7 @@ impl MuvrixApp {
                             RichText::new("No bookmarks saved for this media item.")
                                 .italics()
                                 .size(11.0)
-                                .color(Color32::from_gray(140)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
                     } else {
                         for bm in &bookmarks {
@@ -465,7 +465,7 @@ impl MuvrixApp {
                                             RichText::new("Edit Bookmark")
                                                 .strong()
                                                 .size(11.5)
-                                                .color(Color32::from_rgb(245, 158, 11)),
+                                                .color(BrandPalette::BOOKMARK),
                                         );
                                         ui.horizontal(|ui| {
                                             ui.label("Label:");
@@ -515,13 +515,13 @@ impl MuvrixApp {
                                                 RichText::new(time_str)
                                                     .monospace()
                                                     .size(11.0)
-                                                    .color(Color32::from_rgb(245, 158, 11)),
+                                                    .color(BrandPalette::BOOKMARK),
                                             );
                                             if let Some(ref note) = bm.note {
                                                 ui.label(
                                                     RichText::new(note)
                                                         .size(10.5)
-                                                        .color(Color32::from_gray(160)),
+                                                        .color(BrandPalette::SECONDARY_TEXT),
                                                 );
                                             }
                                         });
@@ -529,14 +529,14 @@ impl MuvrixApp {
                                             egui::Layout::right_to_left(egui::Align::Center),
                                             |ui| {
                                                 if ui
-                                                    .button("✖")
+                                                    .button("Delete")
                                                     .on_hover_text("Delete bookmark")
                                                     .clicked()
                                                 {
                                                     delete_bm_id = Some(bm.id);
                                                 }
                                                 if ui
-                                                    .button("✏")
+                                                    .button("Edit")
                                                     .on_hover_text("Edit label and note")
                                                     .clicked()
                                                 {
@@ -545,7 +545,7 @@ impl MuvrixApp {
                                                     self.editing_bookmark_note =
                                                         bm.note.clone().unwrap_or_default();
                                                 }
-                                                if ui.button("▶ Jump").clicked() {
+                                                if ui.button("Jump").clicked() {
                                                     play_path =
                                                         Some(item_view.item.canonical_path.clone());
                                                     let _ = self.controller.seek(

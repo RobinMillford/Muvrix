@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use muvrix_core::network::{
     redact_credentials_from_url, JellyfinProvider, NetworkConnection, NetworkProvider, NfsProvider,
     NfsVersion, PlexProvider, SftpProvider, SmbProvider, WebDavProvider,
@@ -17,14 +17,14 @@ impl MuvrixApp {
                             RichText::new("5. Network Media Connections & Streaming")
                                 .strong()
                                 .size(14.0)
-                                .color(Color32::from_rgb(95, 185, 255)),
+                                .color(BrandPalette::ACCENT_BLUE),
                         );
                         ui.label(
                             RichText::new(
                                 "Configure WebDAV / HTTP endpoints for direct network streaming. Credentials are held in application memory for this session and are not persisted by Muvrix.",
                             )
                             .size(12.0)
-                            .color(Color32::from_gray(160)),
+                            .color(BrandPalette::SECONDARY_TEXT),
                         );
 
                         ui.add_space(8.0);
@@ -33,7 +33,7 @@ impl MuvrixApp {
                         let mut delete_conn_id: Option<i64> = None;
 
                         if connections.is_empty() {
-                            ui.label(RichText::new("No network connections configured.").italics().color(Color32::from_gray(140)));
+                            ui.label(RichText::new("No network connections configured.").italics().color(BrandPalette::SECONDARY_TEXT));
                         } else {
                             let mut stream_target: Option<(NetworkConnection, String)> = None;
                             let mut browse_toggle: Option<(i64, String)> = None;
@@ -44,19 +44,18 @@ impl MuvrixApp {
                                         ui.vertical(|ui| {
                                             let proto_str = conn.protocol.to_lowercase();
                                             let (badge_text, badge_color) = match proto_str.as_str() {
-                                                "webdav" | "http" | "https" => ("[WEBDAV]", Color32::from_rgb(125, 211, 252)),
-                                                "smb" => ("[SMB2/3]", Color32::from_rgb(74, 222, 128)),
-                                                "sftp" => ("[SFTP]", Color32::from_rgb(192, 132, 252)),
-                                                "nfs" => ("[NFSv4]", Color32::from_rgb(244, 114, 182)),
-                                                "jellyfin" => ("[JELLYFIN]", Color32::from_rgb(167, 139, 250)),
-                                                "plex" => ("[PLEX]", Color32::from_rgb(251, 191, 36)),
-                                                _ => ("[REMOTE]", Color32::from_rgb(251, 191, 36)),
+                                                "webdav" | "http" | "https" => ("[WEBDAV]", BrandPalette::INFO_BLUE),
+                                                "smb" => ("[SMB2/3]", BrandPalette::OK_GREEN),
+                                                "sftp" => ("[SFTP]", BrandPalette::VIOLET),
+                                                "nfs" => ("[NFSv4]", BrandPalette::PINK),
+                                                "jellyfin" => ("[JELLYFIN]", BrandPalette::VIOLET),
+                                                "plex" => ("[PLEX]", BrandPalette::GOLD),
+                                                _ => ("[REMOTE]", BrandPalette::GOLD),
                                             };
 
                                             ui.horizontal(|ui| {
                                                 ui.label(
                                                     RichText::new(badge_text)
-                                                        .monospace()
                                                         .size(11.0)
                                                         .color(badge_color),
                                                 );
@@ -64,18 +63,18 @@ impl MuvrixApp {
                                             });
                                             let raw_url = format!("{}://{}:{}{}", conn.protocol, conn.host, conn.port, conn.remote_path);
                                             let redacted = redact_credentials_from_url(&raw_url);
-                                            ui.label(RichText::new(redacted).size(11.0).color(Color32::from_gray(150)));
+                                            ui.label(RichText::new(redacted).size(11.0).color(BrandPalette::SECONDARY_TEXT));
                                         });
 
                                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                             if ui.button("Delete").clicked() {
                                                 delete_conn_id = Some(conn.id);
                                             }
-                                            if ui.button("▶ Stream").on_hover_text("Open network stream directly in Muvrix player").clicked() {
+                                            if ui.button("Stream").on_hover_text("Open network stream directly in Muvrix player").clicked() {
                                                 stream_target = Some((conn.clone(), conn.remote_path.clone()));
                                             }
                                             let is_browsing = self.browsing_conn_id == Some(conn.id);
-                                            let b_label = if is_browsing { "Close Browser ✖" } else { "Browse 📂" };
+                                            let b_label = if is_browsing { "Close browser" } else { "Browse" };
                                             if ui.button(b_label).clicked() {
                                                 browse_toggle = Some((conn.id, conn.remote_path.clone()));
                                             }
@@ -87,14 +86,14 @@ impl MuvrixApp {
                                         ui.add_space(4.0);
                                         ui.separator();
                                         ui.horizontal(|ui| {
-                                            ui.label(RichText::new("Path:").monospace().color(Color32::from_gray(140)));
-                                            ui.label(RichText::new(&self.browsing_path).monospace().color(Color32::WHITE));
+                                            ui.label(RichText::new("Path:").color(BrandPalette::SECONDARY_TEXT));
+                                            ui.label(RichText::new(&self.browsing_path).monospace().color(BrandPalette::PRIMARY_TEXT));
 
                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if ui.button("🔄 Refresh").clicked() {
+                                                if ui.button("Refresh").clicked() {
                                                     self.refresh_remote_directory(conn);
                                                 }
-                                                if self.browsing_path != "/" && ui.button("⬆ Up").clicked() {
+                                                if self.browsing_path != "/" && ui.button("Up").clicked() {
                                                     if let Some(idx) = self.browsing_path.trim_end_matches('/').rfind('/') {
                                                         let parent = &self.browsing_path[..idx];
                                                         self.browsing_path = if parent.is_empty() { "/".to_string() } else { parent.to_string() };
@@ -109,27 +108,27 @@ impl MuvrixApp {
                                         if self.browsing_loading {
                                             ui.horizontal(|ui| {
                                                 ui.spinner();
-                                                ui.label(RichText::new("Loading directory...").italics().color(Color32::from_gray(160)));
+                                                ui.label(RichText::new("Loading directory...").italics().color(BrandPalette::SECONDARY_TEXT));
                                             });
                                         } else if let Some(ref err) = self.browsing_error {
-                                            ui.label(RichText::new(format!("⚠ {}", err)).color(Color32::from_rgb(255, 120, 120)).size(11.5));
+                                            ui.label(RichText::new(err.clone()).color(BrandPalette::DANGER_RED).size(11.5));
                                         } else if self.browsing_entries.is_empty() {
-                                            ui.label(RichText::new("No entries found in this directory.").italics().color(Color32::from_gray(140)));
+                                            ui.label(RichText::new("No entries found in this directory.").italics().color(BrandPalette::SECONDARY_TEXT));
                                         } else {
                                             egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
                                                 for entry in &self.browsing_entries.clone() {
                                                     ui.horizontal(|ui| {
                                                         if entry.is_dir {
-                                                            if ui.button(format!("📁 {}", entry.name)).clicked() {
+                                                            if ui.button(entry.name.clone()).clicked() {
                                                                 self.browsing_path = entry.remote_path.clone();
                                                                 self.refresh_remote_directory(conn);
                                                             }
                                                         } else {
-                                                            ui.label(format!("🎬 {}", entry.name));
-                                                            ui.label(RichText::new(format_file_size(entry.size_bytes)).size(10.5).color(Color32::from_gray(140)));
+                                                            ui.label(entry.name.clone());
+                                                            ui.label(RichText::new(format_file_size(entry.size_bytes)).size(10.5).color(BrandPalette::SECONDARY_TEXT));
 
                                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                                if ui.button("▶ Play").clicked() {
+                                                                if ui.button("Play").clicked() {
                                                                     stream_target = Some((conn.clone(), entry.remote_path.clone()));
                                                                 }
                                                             });
@@ -235,7 +234,7 @@ impl MuvrixApp {
 
                         ui.add_space(6.0);
 
-                        let add_label = if self.add_network_open { "Hide Add Connection Form" } else { "➕ Add Network Connection" };
+                        let add_label = if self.add_network_open { "Hide Add Connection Form" } else { "Add network connection" };
                         if ui.button(add_label).clicked() {
                             self.add_network_open = !self.add_network_open;
                         }
@@ -359,18 +358,18 @@ impl MuvrixApp {
                                         let mut clear_trust_prompt = false;
                                         let mut approved = false;
                                         ui.group(|ui| {
-                                            ui.label(RichText::new("⚠️ SSH Host Key Verification (Trust On First Use)").strong().color(Color32::from_rgb(251, 191, 36)));
+                                            ui.label(RichText::new("SSH host key verification (trust on first use)").strong().color(BrandPalette::GOLD));
                                             ui.label(format!("Endpoint: {}:{}", presented.host, presented.port));
                                             ui.label(format!("Key Type: {}", presented.algorithm));
                                             ui.label(RichText::new(format!("SHA-256 Fingerprint: {}", presented.fingerprint)).monospace().strong());
-                                            ui.label(RichText::new("CRITICAL: Verify this fingerprint matches your server's host key using a trusted out-of-band channel (e.g. server console, physical terminal, or verified administrator call). Never approve an unexpected fingerprint. Approving stores persistent trust in the local database.").size(11.0).color(Color32::from_rgb(240, 200, 120)));
+                                            ui.label(RichText::new("CRITICAL: Verify this fingerprint matches your server's host key using a trusted out-of-band channel (e.g. server console, physical terminal, or verified administrator call). Never approve an unexpected fingerprint. Approving stores persistent trust in the local database.").size(11.0).color(BrandPalette::GOLD));
 
                                             ui.horizontal(|ui| {
-                                                if ui.button(RichText::new("✓ Approve & Trust Host").strong().color(Color32::from_rgb(74, 222, 128))).clicked() {
+                                                if ui.button(RichText::new("Approve and trust host").strong().color(BrandPalette::OK_GREEN)).clicked() {
                                                     approved = true;
                                                     clear_trust_prompt = true;
                                                 }
-                                                if ui.button("✗ Reject").clicked() {
+                                                if ui.button("Reject").clicked() {
                                                     clear_trust_prompt = true;
                                                     self.network_status_msg = Some("SSH Host verification rejected by user.".to_string());
                                                 }
@@ -393,7 +392,7 @@ impl MuvrixApp {
                                     }
 
                                     if let Some(ref err) = self.ssh_host_trust_error {
-                                        ui.label(RichText::new(format!("⚠️ {}", err)).color(Color32::from_rgb(255, 120, 120)).size(11.5));
+                                        ui.label(RichText::new(err.clone()).color(BrandPalette::DANGER_RED).size(11.5));
                                     }
                                 }
 
@@ -668,7 +667,7 @@ impl MuvrixApp {
 
                         if let Some(ref msg) = self.network_status_msg {
                             ui.add_space(4.0);
-                            ui.label(RichText::new(msg).color(Color32::from_rgb(100, 200, 100)).size(11.5));
+                            ui.label(RichText::new(msg).color(BrandPalette::OK_GREEN).size(11.5));
                         }
                     });
 
@@ -679,14 +678,14 @@ impl MuvrixApp {
                 RichText::new("5.1 Streaming Hardening, Demuxer Cache & Auto-Reconnect")
                     .strong()
                     .size(14.0)
-                    .color(Color32::from_rgb(95, 185, 255)),
+                    .color(BrandPalette::ACCENT_BLUE),
             );
             ui.label(
                 RichText::new(
                     "Configure forward stream buffering, backwards seek cache, read-ahead window, and transient reconnect policies for remote media (WebDAV, SMB, SFTP).",
                 )
                 .size(12.0)
-                .color(Color32::from_gray(160)),
+                .color(BrandPalette::SECONDARY_TEXT),
             );
 
             ui.add_space(8.0);
@@ -698,7 +697,7 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new("Stream Buffer Size:")
                         .strong()
-                        .color(Color32::from_gray(210)),
+                        .color(BrandPalette::PRIMARY_TEXT),
                 );
                 let slider = egui::Slider::new(&mut self.stream_buffer_mb, 50..=500)
                     .suffix(" MiB")
@@ -713,7 +712,7 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new("Back-Buffer Size:")
                         .strong()
-                        .color(Color32::from_gray(210)),
+                        .color(BrandPalette::PRIMARY_TEXT),
                 );
                 let slider = egui::Slider::new(&mut self.stream_back_buffer_mb, 20..=150)
                     .suffix(" MiB")
@@ -728,7 +727,7 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new("Read-Ahead Window:")
                         .strong()
-                        .color(Color32::from_gray(210)),
+                        .color(BrandPalette::PRIMARY_TEXT),
                 );
                 let slider = egui::Slider::new(&mut self.stream_readahead_secs, 5..=60)
                     .suffix(" s")
@@ -743,7 +742,7 @@ impl MuvrixApp {
                 ui.label(
                     RichText::new("Max Reconnect Retries:")
                         .strong()
-                        .color(Color32::from_gray(210)),
+                        .color(BrandPalette::PRIMARY_TEXT),
                 );
                 let slider = egui::Slider::new(&mut self.stream_max_retries, 1..=10)
                     .text("Attempts Before Failure");
@@ -774,34 +773,33 @@ impl MuvrixApp {
             let is_buffering = self.controller.is_paused_for_cache();
 
             let demuxer_status = if is_buffering {
-                ("Buffering (Stalled)", Color32::from_rgb(255, 180, 50))
+                ("Buffering (Stalled)", BrandPalette::GOLD)
             } else if is_idle {
-                ("Idle (Buffer Full)", Color32::from_rgb(140, 210, 140))
+                ("Idle (Buffer Full)", BrandPalette::OK_GREEN)
             } else {
-                ("Active (Prefetching)", Color32::from_rgb(90, 180, 255))
+                ("Active (Prefetching)", BrandPalette::ACCENT_BLUE)
             };
 
             egui::Grid::new("stream_telemetry_grid")
                 .num_columns(2)
                 .spacing([20.0, 4.0])
                 .show(ui, |ui| {
-                    ui.label(RichText::new("Demuxer Status:").color(Color32::from_gray(160)));
+                    ui.label(RichText::new("Demuxer Status:").color(BrandPalette::SECONDARY_TEXT));
                     ui.label(RichText::new(demuxer_status.0).strong().color(demuxer_status.1));
                     ui.end_row();
 
-                    ui.label(RichText::new("Cached Duration:").color(Color32::from_gray(160)));
+                    ui.label(RichText::new("Cached Duration:").color(BrandPalette::SECONDARY_TEXT));
                     ui.label(
                         RichText::new(format!("{:.1} s ahead of playhead", cache_duration))
-                            .monospace()
-                            .color(Color32::WHITE),
+                            .color(BrandPalette::PRIMARY_TEXT),
                     );
                     ui.end_row();
 
-                    ui.label(RichText::new("Buffer End Position:").color(Color32::from_gray(160)));
+                    ui.label(RichText::new("Buffer End Position:").color(BrandPalette::SECONDARY_TEXT));
                     ui.label(
                         RichText::new(format_timestamp(cache_time))
                             .monospace()
-                            .color(Color32::from_rgb(125, 211, 252)),
+                            .color(BrandPalette::INFO_BLUE),
                     );
                     ui.end_row();
 
@@ -810,52 +808,52 @@ impl MuvrixApp {
                         let (state_text, state_col) = match state {
                             muvrix_player::RecoveryState::Connected => (
                                 "Connected & Streaming".to_string(),
-                                Color32::from_rgb(100, 220, 100),
+                                BrandPalette::OK_GREEN,
                             ),
                             muvrix_player::RecoveryState::Reconnecting {
                                 attempt,
                                 max_attempts,
                             } => (
-                                format!("⚡ Reconnecting ({attempt}/{max_attempts})"),
-                                Color32::from_rgb(255, 180, 40),
+                                format!("Reconnecting ({attempt}/{max_attempts})"),
+                                BrandPalette::GOLD,
                             ),
                             muvrix_player::RecoveryState::Failed(msg) => {
-                                (format!("Failed: {msg}"), Color32::from_rgb(255, 80, 80))
+                                (format!("Failed: {msg}"), BrandPalette::DANGER_RED)
                             }
                             muvrix_player::RecoveryState::Closed => {
-                                ("Closed".to_string(), Color32::from_gray(140))
+                                ("Closed".to_string(), BrandPalette::SECONDARY_TEXT)
                             }
                         };
 
-                        ui.label(RichText::new("Transport State:").color(Color32::from_gray(160)));
+                        ui.label(RichText::new("Transport State:").color(BrandPalette::SECONDARY_TEXT));
                         ui.label(RichText::new(state_text).strong().color(state_col));
                         ui.end_row();
 
-                        ui.label(RichText::new("Bytes Streamed:").color(Color32::from_gray(160)));
+                        ui.label(RichText::new("Bytes Streamed:").color(BrandPalette::SECONDARY_TEXT));
                         ui.label(
                             RichText::new(format_file_size(telemetry.bytes_read()))
                                 .monospace()
-                                .color(Color32::WHITE),
+                                .color(BrandPalette::PRIMARY_TEXT),
                         );
                         ui.end_row();
 
-                        ui.label(RichText::new("Reconnect Attempts:").color(Color32::from_gray(160)));
+                        ui.label(RichText::new("Reconnect Attempts:").color(BrandPalette::SECONDARY_TEXT));
                         ui.label(
                             RichText::new(format!("{}", telemetry.reconnect_attempts()))
                                 .monospace()
                                 .color(if telemetry.reconnect_attempts() > 0 {
-                                    Color32::from_rgb(255, 200, 80)
+                                    BrandPalette::GOLD
                                 } else {
-                                    Color32::WHITE
+                                    BrandPalette::PRIMARY_TEXT
                                 }),
                         );
                         ui.end_row();
                     } else {
-                        ui.label(RichText::new("Transport Stream:").color(Color32::from_gray(160)));
+                        ui.label(RichText::new("Transport Stream:").color(BrandPalette::SECONDARY_TEXT));
                         ui.label(
                             RichText::new("Local file playback / no custom stream mounted")
                                 .italics()
-                                .color(Color32::from_gray(140)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
                         ui.end_row();
                     }
@@ -872,7 +870,7 @@ impl MuvrixApp {
                         RichText::new("Connection Pool & WAN Keep-Alive Monitor")
                             .strong()
                             .size(12.5)
-                            .color(Color32::from_rgb(140, 230, 120)),
+                            .color(BrandPalette::OK_GREEN),
                     );
 
                     let pool_telemetry = self.connection_pool.telemetry();
@@ -881,42 +879,42 @@ impl MuvrixApp {
                         .num_columns(2)
                         .spacing([20.0, 4.0])
                         .show(ui, |ui| {
-                            ui.label(RichText::new("Active Sockets:").color(Color32::from_gray(160)));
+                            ui.label(RichText::new("Active Sockets:").color(BrandPalette::SECONDARY_TEXT));
                             ui.label(
                                 RichText::new(format!("{}", pool_telemetry.active_connections))
                                     .monospace()
-                                    .color(Color32::WHITE),
+                                    .color(BrandPalette::PRIMARY_TEXT),
                             );
                             ui.end_row();
 
-                            ui.label(RichText::new("Pooled Idle Sockets:").color(Color32::from_gray(160)));
+                            ui.label(RichText::new("Pooled Idle Sockets:").color(BrandPalette::SECONDARY_TEXT));
                             ui.label(
                                 RichText::new(format!("{}", pool_telemetry.idle_connections))
                                     .monospace()
-                                    .color(Color32::from_rgb(125, 211, 252)),
+                                    .color(BrandPalette::INFO_BLUE),
                             );
                             ui.end_row();
 
-                            ui.label(RichText::new("Recycled Connections:").color(Color32::from_gray(160)));
+                            ui.label(RichText::new("Recycled Connections:").color(BrandPalette::SECONDARY_TEXT));
                             ui.label(
                                 RichText::new(format!("{}", pool_telemetry.recycled_count))
                                     .monospace()
-                                    .color(Color32::WHITE),
+                                    .color(BrandPalette::PRIMARY_TEXT),
                             );
                             ui.end_row();
 
-                            ui.label(RichText::new("Keep-Alive Probes Sent:").color(Color32::from_gray(160)));
+                            ui.label(RichText::new("Keep-Alive Probes Sent:").color(BrandPalette::SECONDARY_TEXT));
                             ui.label(
                                 RichText::new(format!(
                                     "{}/{} successful",
                                     pool_telemetry.probes_successful, pool_telemetry.probes_sent
                                 ))
                                 .monospace()
-                                .color(Color32::from_rgb(100, 220, 100)),
+                                .color(BrandPalette::OK_GREEN),
                             );
                             ui.end_row();
 
-                            ui.label(RichText::new("Socket Reuses:").color(Color32::from_gray(160)));
+                            ui.label(RichText::new("Socket Reuses:").color(BrandPalette::SECONDARY_TEXT));
                             ui.label(
                                 RichText::new(format!("{}", pool_telemetry.socket_reuse_count))
                                     .monospace()
@@ -924,11 +922,11 @@ impl MuvrixApp {
                             );
                             ui.end_row();
 
-                            ui.label(RichText::new("Average Link Latency:").color(Color32::from_gray(160)));
+                            ui.label(RichText::new("Average Link Latency:").color(BrandPalette::SECONDARY_TEXT));
                             let latency_color = if pool_telemetry.average_rtt_ms > 200.0 {
-                                Color32::from_rgb(255, 180, 40)
+                                BrandPalette::GOLD
                             } else {
-                                Color32::from_rgb(100, 220, 100)
+                                BrandPalette::OK_GREEN
                             };
                             let latency_mode = if pool_telemetry.average_rtt_ms > 200.0 {
                                 " (High-Latency WAN Compensation Active)"

@@ -1555,6 +1555,11 @@ impl MuvrixApp {
     /// vanishing while the pointer sat on them, popovers auto-hiding, and the
     /// window resizing during hover transitions.
     pub(crate) fn update_osd_autohide(&mut self, ctx: &egui::Context) {
+        // In screenshot-capture mode the harness explicitly drives HUD state;
+        // don't auto-reveal/hide or reset `osd_manually_hidden`.
+        if self.capture.enabled() {
+            return;
+        }
         let dt = ctx.input(|i| i.stable_dt).clamp(0.0, 0.1);
         let on_player = self.current_view == AppView::Player;
 
@@ -1621,7 +1626,12 @@ impl MuvrixApp {
 
         self.ui_overlay_visible = visible;
         let target = if visible { 1.0 } else { 0.0 };
-        let step = dt / 0.16;
+        // Reduced-motion fallback: snap instead of easing.
+        let step = if self.reduce_motion {
+            f32::INFINITY
+        } else {
+            dt / 0.16
+        };
         let next = if (target - self.overlay_alpha).abs() <= step {
             target
         } else if target > self.overlay_alpha {
@@ -1788,7 +1798,7 @@ impl MuvrixApp {
                         ui.add_space(8.0);
                         ui.label(
                             RichText::new(
-                                "Mouse: double-click video toggles fullscreen · right-click opens the player menu · wheel changes volume",
+                                "Mouse: double-click video toggles fullscreen, right-click opens the player menu, wheel changes volume",
                             )
                             .size(11.0)
                             .color(BrandPalette::MUTED_TEXT),

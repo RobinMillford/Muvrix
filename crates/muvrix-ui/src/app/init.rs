@@ -393,6 +393,7 @@ impl MuvrixApp {
             update_callbacks,
             wake_bridge,
             viewport_flags: (None, None, None),
+            viewport_inner_size: None,
             current_view,
             media_browser: MediaBrowser::default(),
             history_store: HistoryStore::load(None),
@@ -753,7 +754,7 @@ impl MuvrixApp {
             } else {
                 String::new()
             },
-            smart_collection_icon_input: "🚀".to_string(),
+            smart_collection_icon_input: String::new(),
             smart_collection_rules: if std::env::var("MUVRIX_OPEN_SMART_COLLECTION_BUILDER").is_ok()
             {
                 vec![
@@ -1058,6 +1059,7 @@ impl MuvrixApp {
             capture: crate::app::capture::CaptureState::from_env(),
             is_cinema_mode: false,
             overlay_alpha: 1.0,
+            reduce_motion: false,
             deck_rect: None,
             top_overlay_rect: None,
             playlist_drawer_width: 300.0,
@@ -1115,6 +1117,8 @@ impl MuvrixApp {
             packaging_info: crate::packaging::PackagingInfo::detect(),
         };
 
+        // Embedded typefaces first, so no text is laid out with egui defaults.
+        crate::fonts::install(&startup_ctx);
         app.custom_theme.apply_to_context(&startup_ctx);
         app.reload_profiles_from_db();
         if let Some(active) = app.active_profile.clone() {
@@ -1469,7 +1473,7 @@ impl MuvrixApp {
                 id: 0,
                 name: "4K Sci-Fi".to_string(),
                 description: "4K resolution sci-fi films".to_string(),
-                icon: Some("🚀".to_string()),
+                icon: None,
                 rules: muvrix_core::database::RuleDefinition {
                     mode: muvrix_core::database::RuleCombinationMode::And,
                     rules: vec![muvrix_core::database::SmartRule::Text {
@@ -1489,7 +1493,7 @@ impl MuvrixApp {
                 id: 0,
                 name: "Lossless Audio".to_string(),
                 description: "FLAC audio tracks".to_string(),
-                icon: Some("🎵".to_string()),
+                icon: None,
                 rules: muvrix_core::database::RuleDefinition {
                     mode: muvrix_core::database::RuleCombinationMode::And,
                     rules: vec![muvrix_core::database::SmartRule::Text {

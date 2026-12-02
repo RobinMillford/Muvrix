@@ -2,6 +2,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 use muvrix_player::{AssOverrideMode, SubtitleJustify, SubtitleStyling, TrackInfo, TrackType};
 
 use crate::app::{format_track_label, MuvrixApp};
+use crate::branding::BrandPalette;
 
 const STANDARD_FONTS: &[&str] = &[
     "sans-serif",
@@ -58,14 +59,14 @@ impl MuvrixApp {
                 RichText::new("1. Advanced Subtitle Stream Selection")
                     .strong()
                     .size(14.0)
-                    .color(Color32::from_rgb(95, 185, 255)),
+                    .color(BrandPalette::ACCENT_BLUE),
             );
             ui.label(
                 RichText::new(
                     "Muvrix supports upstream libmpv dual-subtitle rendering (secondary-sid). Select independent primary and secondary subtitle tracks for bilingual media consumption.",
                 )
                 .size(12.0)
-                .color(Color32::from_gray(160)),
+                .color(BrandPalette::SECONDARY_TEXT),
             );
 
             ui.add_space(8.0);
@@ -150,7 +151,7 @@ impl MuvrixApp {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 if ui
-                    .button(RichText::new("⚡ Enforce Collision Avoidance").strong())
+                    .button(RichText::new("Enforce collision avoidance").strong())
                     .on_hover_text(
                         "Pins primary subtitles at bottom (pos=100) and secondary subtitles at top (pos=10)",
                     )
@@ -173,13 +174,13 @@ impl MuvrixApp {
                     RichText::new("2. Professional Subtitle Studio")
                         .strong()
                         .size(15.0)
-                        .color(Color32::from_rgb(95, 185, 255)),
+                        .color(BrandPalette::ACCENT_BLUE),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
-                        RichText::new("● Live MPV Engine Sync Active")
+                        RichText::new("Live MPV engine sync active")
                             .size(11.0)
-                            .color(Color32::from_rgb(52, 211, 153)),
+                            .color(BrandPalette::OK_GREEN),
                     );
                 });
             });
@@ -189,7 +190,7 @@ impl MuvrixApp {
                     "Interactive real-time subtitle typography studio. Adjustments synchronize immediately with the active libmpv engine instance and persist across sessions.",
                 )
                 .size(12.0)
-                .color(Color32::from_gray(160)),
+                .color(BrandPalette::SECONDARY_TEXT),
             );
 
             ui.add_space(8.0);
@@ -511,7 +512,7 @@ impl MuvrixApp {
             // Control Actions
             ui.horizontal(|ui| {
                 if ui
-                    .button(RichText::new("⚡ Apply Styling to Active Engine").strong())
+                    .button(RichText::new("Apply styling to active engine").strong())
                     .clicked()
                 {
                     let styling = self.active_styling.clone();
@@ -520,7 +521,7 @@ impl MuvrixApp {
                     self.status_message = "Subtitle styling applied to engine".to_string();
                 }
 
-                if ui.button("🔄 Reset to Engine Defaults").clicked() {
+                if ui.button("Reset to engine defaults").clicked() {
                     let _ = self.controller.reset_subtitle_styling();
                     self.active_styling = SubtitleStyling::default();
                     self.save_media_settings();
@@ -554,11 +555,11 @@ fn render_subtitle_live_preview_box(
     let painter = ui.painter_at(rect);
 
     // 1. Dark letterboxed video frame backdrop
-    painter.rect_filled(rect, 6.0_f32, Color32::from_rgb(11, 15, 25));
+    painter.rect_filled(rect, 6.0_f32, BrandPalette::OBSIDIAN);
     painter.rect_stroke(
         rect,
         6.0_f32,
-        Stroke::new(1.0_f32, Color32::from_rgb(30, 41, 59)),
+        Stroke::new(1.0_f32, BrandPalette::ELEVATED_CARD),
         egui::StrokeKind::Inside,
     );
 
@@ -570,7 +571,10 @@ fn render_subtitle_live_preview_box(
                 Pos2::new(rect.min.x + 8.0, line_y),
                 Pos2::new(rect.max.x - 8.0, line_y),
             ],
-            Stroke::new(0.5_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 4)),
+            Stroke::new(
+                0.5_f32,
+                BrandPalette::with_alpha(BrandPalette::PRIMARY_TEXT, 4),
+            ),
         );
     }
 
@@ -580,7 +584,7 @@ fn render_subtitle_live_preview_box(
         egui::Align2::LEFT_TOP,
         "PREVIEW MONITOR • 16:9 CINEMATIC SIMULATION",
         egui::FontId::monospace(9.5),
-        Color32::from_gray(120),
+        BrandPalette::SECONDARY_TEXT,
     );
 
     // Layout boundaries respecting margin-x and margin-y
@@ -599,7 +603,7 @@ fn render_subtitle_live_preview_box(
             egui::Align2::CENTER_CENTER,
             sec_text,
             egui::FontId::proportional(11.5),
-            Color32::from_rgb(203, 213, 225),
+            BrandPalette::SECONDARY_TEXT,
         );
     }
 
@@ -614,7 +618,7 @@ fn render_subtitle_live_preview_box(
     let border_color = parse_hex_color(&styling.border_color, Color32::BLACK);
     let shadow_color = parse_hex_color(
         &styling.shadow_color,
-        Color32::from_rgba_unmultiplied(0, 0, 0, 160),
+        BrandPalette::with_alpha(BrandPalette::OBSIDIAN, 160),
     );
     let back_color = parse_hex_color(&styling.sub_back_color, Color32::TRANSPARENT);
 

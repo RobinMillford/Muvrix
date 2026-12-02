@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 
 use crate::app::MuvrixApp;
 use crate::branding::{self, BrandPalette};
@@ -32,7 +32,7 @@ impl MuvrixApp {
                             "High-performance native desktop media player built with Rust & libmpv",
                         )
                         .size(11.5)
-                        .color(Color32::from_gray(160)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                     );
                 });
             });
@@ -87,9 +87,7 @@ impl MuvrixApp {
 
                     ui.label("Audio DSP:");
                     ui.label(
-                        RichText::new("FFmpeg Biquad / libmpv af")
-                            .monospace()
-                            .color(BrandPalette::IVORY_TEXT),
+                        RichText::new("FFmpeg Biquad / libmpv af").color(BrandPalette::IVORY_TEXT),
                     );
                     ui.end_row();
 
@@ -160,12 +158,12 @@ impl MuvrixApp {
             );
             ui.label(
                 RichText::new(
-                    "GRANTED = confirmed by sandbox policy and reachable  ·  AVAILABLE = resource \
-                     present, permission unconfirmed  ·  DIRECT = unconfined host access  ·  \
-                     DENIED = excluded by policy  ·  UNSUPPORTED / UNKNOWN = not established",
+                    "Granted = confirmed by sandbox policy and reachable, Available = resource \
+                     present, permission unconfirmed, Direct = unconfined host access, \
+                     Denied = excluded by policy, Unsupported / unknown = not established",
                 )
                 .size(10.0)
-                .color(Color32::from_gray(140)),
+                .color(BrandPalette::SECONDARY_TEXT),
             );
             ui.add_space(2.0);
 
@@ -213,19 +211,19 @@ impl MuvrixApp {
                                 (BrandPalette::OBSIDIAN, BrandPalette::ELECTRIC_LIME)
                             }
                             crate::packaging::PortalStatus::Direct => {
-                                (BrandPalette::OBSIDIAN, Color32::from_rgb(46, 180, 230))
+                                (BrandPalette::OBSIDIAN, BrandPalette::ACCENT_BLUE)
                             }
                             crate::packaging::PortalStatus::Available => {
-                                (BrandPalette::IVORY_TEXT, Color32::from_rgb(32, 72, 120))
+                                (BrandPalette::IVORY_TEXT, BrandPalette::BADGE_BLUE)
                             }
                             crate::packaging::PortalStatus::Denied => {
-                                (BrandPalette::IVORY_TEXT, Color32::from_rgb(180, 36, 36))
+                                (BrandPalette::IVORY_TEXT, BrandPalette::DANGER_RED)
                             }
                             crate::packaging::PortalStatus::Unsupported => {
-                                (BrandPalette::IVORY_TEXT, Color32::from_rgb(140, 60, 20))
+                                (BrandPalette::IVORY_TEXT, BrandPalette::WARN_ORANGE)
                             }
                             crate::packaging::PortalStatus::Unknown => {
-                                (BrandPalette::IVORY_TEXT, Color32::from_rgb(70, 70, 70))
+                                (BrandPalette::IVORY_TEXT, BrandPalette::BORDER_SLATE)
                             }
                         };
                         ui.label(
@@ -239,7 +237,7 @@ impl MuvrixApp {
                         ui.label(
                             RichText::new(&perm.details)
                                 .size(11.0)
-                                .color(Color32::from_gray(180)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
                         ui.end_row();
                     }
@@ -299,7 +297,7 @@ impl MuvrixApp {
                             RichText::new(&inst.install_command)
                                 .size(11.0)
                                 .monospace()
-                                .color(Color32::from_gray(180)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
 
                         let status_text = if inst.verified {
@@ -313,7 +311,7 @@ impl MuvrixApp {
                                 .size(10.5)
                                 .strong()
                                 .color(BrandPalette::IVORY_TEXT)
-                                .background_color(Color32::from_rgb(120, 40, 40))
+                                .background_color(BrandPalette::DANGER_RED)
                         };
                         ui.label(status_text);
                         ui.end_row();
@@ -336,7 +334,7 @@ impl MuvrixApp {
                         if self.packaging_info.manifest_verified {
                             BrandPalette::ELECTRIC_LIME
                         } else {
-                            Color32::from_rgb(230, 160, 60)
+                            BrandPalette::WARN_ORANGE
                         },
                     ));
                 }
@@ -373,7 +371,7 @@ impl MuvrixApp {
                 ui.label("Copyright:");
                 ui.label(
                     RichText::new("© 2026 Muvrix Project Contributors")
-                        .color(Color32::from_gray(140)),
+                        .color(BrandPalette::SECONDARY_TEXT),
                 );
             });
         });

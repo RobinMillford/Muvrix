@@ -429,6 +429,13 @@ impl DatabaseManager {
             .map_err(DatabaseError::Sqlite)
     }
 
+    /// Aggregate library totals over every indexed item, unfiltered by any
+    /// `LibraryFilter`, pagination or currently loaded page.
+    pub fn library_stats(&self) -> DbResult<LibraryStats> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::library_stats(&conn).map_err(DatabaseError::Sqlite)
+    }
+
     // -------------------------------------------------------------------------
     // User Bookmarks
     // -------------------------------------------------------------------------

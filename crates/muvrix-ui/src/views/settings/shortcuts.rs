@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke};
+use eframe::egui::{self, RichText, Stroke};
 
 use crate::app::actions::{PlayerAction, ShortcutCategory};
 use crate::app::shortcuts::ShortcutProfile;
@@ -14,7 +14,9 @@ impl MuvrixApp {
         egui::Frame::NONE
             .fill(BrandPalette::SLATE_SURFACE)
             .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
-            .corner_radius(CornerRadius::same(8))
+            .corner_radius(egui::CornerRadius::same(
+                crate::ui_components::RADIUS_CONTROL_U8,
+            ))
             .inner_margin(egui::Margin::symmetric(14, 12))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -120,7 +122,7 @@ impl MuvrixApp {
             ui.label(RichText::new(msg).size(11.5).color(if *ok {
                 BrandPalette::ELECTRIC_LIME
             } else {
-                Color32::from_rgb(255, 120, 110)
+                BrandPalette::DANGER_RED
             }));
         }
 
@@ -240,15 +242,17 @@ impl MuvrixApp {
         let conflicts = self.keybindings.find_conflicts();
         if !conflicts.is_empty() {
             egui::Frame::NONE
-                .fill(Color32::from_rgb(60, 22, 22))
-                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(255, 90, 80)))
-                .corner_radius(CornerRadius::same(6))
+                .fill(BrandPalette::DANGER_BG)
+                .stroke(Stroke::new(1.0_f32, BrandPalette::DANGER_RED))
+                .corner_radius(egui::CornerRadius::same(
+                    crate::ui_components::RADIUS_CONTROL_U8,
+                ))
                 .inner_margin(egui::Margin::symmetric(12, 8))
                 .show(ui, |ui| {
                     ui.label(
-                        RichText::new(format!("⚠ {} conflicting binding(s)", conflicts.len()))
+                        RichText::new(format!("{} conflicting binding(s)", conflicts.len()))
                             .strong()
-                            .color(Color32::from_rgb(255, 150, 140)),
+                            .color(BrandPalette::DANGER_RED),
                     );
                     for conflict in conflicts.iter().take(6) {
                         ui.label(
@@ -259,7 +263,7 @@ impl MuvrixApp {
                                 conflict.action_b.display_name()
                             ))
                             .size(11.0)
-                            .color(Color32::from_rgb(255, 190, 180)),
+                            .color(BrandPalette::PINK),
                         );
                     }
                 });
@@ -275,7 +279,7 @@ impl MuvrixApp {
                     .hint_text("Search actions or keys…")
                     .desired_width(240.0),
             );
-            if !self.shortcut_search.is_empty() && ui.button("✕").clicked() {
+            if !self.shortcut_search.is_empty() && ui.button("Remove").clicked() {
                 self.shortcut_search.clear();
             }
             ui.add_space(8.0);
@@ -365,7 +369,9 @@ impl MuvrixApp {
         egui::Frame::NONE
             .fill(BrandPalette::SLATE_SURFACE)
             .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
-            .corner_radius(CornerRadius::same(8))
+            .corner_radius(egui::CornerRadius::same(
+                crate::ui_components::RADIUS_CONTROL_U8,
+            ))
             .inner_margin(egui::Margin::symmetric(10, 8))
             .show(ui, |ui| {
                 egui::Grid::new("shortcut_manager_grid")

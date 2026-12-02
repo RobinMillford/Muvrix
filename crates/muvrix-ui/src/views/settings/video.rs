@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, Vec2};
+use eframe::egui::{self, Pos2, Rect, RichText, Stroke, Vec2};
 use muvrix_player::shader::{
     evaluate_tone_mapping_curve, Anime4KPreset, CustomShaderEntry, DebandPreset, GamutMappingMode,
     ShaderManager, ShaderQuality, TargetPrimaries, TargetTrc, ToneMappingAlgorithm,
@@ -6,6 +6,7 @@ use muvrix_player::shader::{
 };
 
 use crate::app::MuvrixApp;
+use crate::branding::BrandPalette;
 
 impl MuvrixApp {
     pub(crate) fn render_settings_video(&mut self, ui: &mut egui::Ui) {
@@ -15,26 +16,26 @@ impl MuvrixApp {
                 RichText::new("3. Video Enhancement, GLSL Shaders & HDR Calibrator")
                     .strong()
                     .size(14.0)
-                    .color(Color32::from_rgb(95, 185, 255)),
+                    .color(BrandPalette::ACCENT_BLUE),
             );
             ui.label(
                 RichText::new(
                     "Configure authentic Anime4K v4.0.1 GLSL shaders, custom shader chains, deband/denoise filters, and libplacebo HDR calibration.",
                 )
                 .size(12.0)
-                .color(Color32::from_gray(160)),
+                .color(BrandPalette::SECONDARY_TEXT),
             );
 
             ui.add_space(6.0);
 
             // Capability Diagnostics Badges
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Engine:").size(11.0).color(Color32::from_gray(140)));
+                ui.label(RichText::new("Engine:").size(11.0).color(BrandPalette::SECONDARY_TEXT));
                 ui.label(
                     RichText::new(format!("libmpv {}", self.media_capabilities.libmpv_version))
                         .monospace()
                         .size(11.0)
-                        .color(Color32::from_rgb(147, 197, 253)),
+                        .color(BrandPalette::INFO_BLUE),
                 );
                 let placebo_str = if self.media_capabilities.libplacebo_available {
                     "libplacebo: Active"
@@ -46,9 +47,9 @@ impl MuvrixApp {
                         .monospace()
                         .size(11.0)
                         .color(if self.media_capabilities.libplacebo_available {
-                            Color32::from_rgb(134, 239, 172)
+                            BrandPalette::OK_GREEN
                         } else {
-                            Color32::from_rgb(252, 165, 165)
+                            BrandPalette::DANGER_RED
                         }),
                 );
                 let shader_str = if self.media_capabilities.shader_support {
@@ -60,7 +61,7 @@ impl MuvrixApp {
                     RichText::new(shader_str)
                         .monospace()
                         .size(11.0)
-                        .color(Color32::from_rgb(216, 180, 254)),
+                        .color(BrandPalette::VIOLET),
                 );
 
                 let active_custom = self
@@ -71,12 +72,11 @@ impl MuvrixApp {
                     .count();
                 ui.label(
                     RichText::new(format!("Custom Shaders: {active_custom} active"))
-                        .monospace()
                         .size(11.0)
                         .color(if active_custom > 0 {
-                            Color32::from_rgb(250, 204, 21)
+                            BrandPalette::GOLD
                         } else {
-                            Color32::from_gray(140)
+                            BrandPalette::SECONDARY_TEXT
                         }),
                 );
             });
@@ -140,7 +140,7 @@ impl MuvrixApp {
             ui.label(
                 RichText::new("Add community GLSL or .hook shaders (e.g. FSRCNNX, CAS, KrigBilateral) to the video pipeline.")
                     .size(11.0)
-                    .color(Color32::from_gray(150)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
 
             let mut shader_pipeline_changed = false;
@@ -184,12 +184,12 @@ impl MuvrixApp {
             });
 
             if let Some(err) = &self.custom_shader_error {
-                ui.label(RichText::new(format!("⚠ {err}")).size(11.0).color(Color32::from_rgb(248, 113, 113)));
+                ui.label(RichText::new(err.clone()).size(11.0).color(BrandPalette::DANGER_RED));
             }
 
             // Shader chain table/list
             if self.video_settings.custom_shaders.is_empty() {
-                ui.label(RichText::new("  (No custom shaders loaded)").size(11.0).color(Color32::from_gray(120)));
+                ui.label(RichText::new("  (No custom shaders loaded)").size(11.0).color(BrandPalette::SECONDARY_TEXT));
             } else {
                 let mut to_remove = None;
                 let mut to_move_up = None;
@@ -206,25 +206,25 @@ impl MuvrixApp {
                                 .strong()
                                 .size(11.5)
                                 .color(if entry.enabled {
-                                    Color32::from_rgb(220, 220, 220)
+                                    BrandPalette::PRIMARY_TEXT
                                 } else {
-                                    Color32::from_gray(120)
+                                    BrandPalette::SECONDARY_TEXT
                                 }),
                         );
                         ui.label(
                             RichText::new(format!("({})", entry.path))
                                 .size(10.0)
-                                .color(Color32::from_gray(130)),
+                                .color(BrandPalette::SECONDARY_TEXT),
                         );
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("✕").on_hover_text("Remove shader").clicked() {
+                            if ui.button("Remove").on_hover_text("Remove shader").clicked() {
                                 to_remove = Some(idx);
                             }
-                            if idx + 1 < len && ui.button("▼").on_hover_text("Move down").clicked() {
+                            if idx + 1 < len && ui.button("Down").on_hover_text("Move down").clicked() {
                                 to_move_down = Some(idx);
                             }
-                            if idx > 0 && ui.button("▲").on_hover_text("Move up").clicked() {
+                            if idx > 0 && ui.button("Up").on_hover_text("Move up").clicked() {
                                 to_move_up = Some(idx);
                             }
                         });
@@ -570,7 +570,7 @@ impl MuvrixApp {
                     adj_changed = true;
                 }
 
-                ui.label(RichText::new(format!("Active: {peak_label}")).size(11.0).color(Color32::from_rgb(147, 197, 253)));
+                ui.label(RichText::new(format!("Active: {peak_label}")).size(11.0).color(BrandPalette::INFO_BLUE));
             });
 
             ui.horizontal(|ui| {
@@ -592,7 +592,7 @@ impl MuvrixApp {
             ui.label(
                 RichText::new("Real-time mathematical transfer curve mapping input scene luminance (0..10,000 nits) to display capability.")
                     .size(11.0)
-                    .color(Color32::from_gray(150)),
+                    .color(BrandPalette::SECONDARY_TEXT),
             );
 
             ui.add_space(4.0);
@@ -623,11 +623,11 @@ impl MuvrixApp {
         let painter = ui.painter_at(rect);
 
         // Background
-        painter.rect_filled(rect, 4.0, Color32::from_rgb(18, 20, 24));
+        painter.rect_filled(rect, 4.0, BrandPalette::SECONDARY_BG);
         painter.rect_stroke(
             rect,
             4.0,
-            Stroke::new(1.0_f32, Color32::from_gray(50)),
+            Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE),
             egui::StrokeKind::Inside,
         );
 
@@ -680,14 +680,14 @@ impl MuvrixApp {
             let x = nits_to_x(nits);
             painter.line_segment(
                 [Pos2::new(x, y_top), Pos2::new(x, y_bottom)],
-                Stroke::new(1.0_f32, Color32::from_gray(35)),
+                Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE),
             );
             painter.text(
                 Pos2::new(x, y_bottom + 4.0),
                 egui::Align2::CENTER_TOP,
                 label,
                 egui::FontId::proportional(9.0),
-                Color32::from_gray(120),
+                BrandPalette::SECONDARY_TEXT,
             );
         }
 
@@ -699,14 +699,14 @@ impl MuvrixApp {
                     Pos2::new(rect.left() + 45.0, y),
                     Pos2::new(rect.right() - 10.0, y),
                 ],
-                Stroke::new(1.0_f32, Color32::from_gray(35)),
+                Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE),
             );
             painter.text(
                 Pos2::new(rect.left() + 40.0, y),
                 egui::Align2::RIGHT_CENTER,
                 format!("{:.0}%", pct * 100.0),
                 egui::FontId::monospace(9.0),
-                Color32::from_gray(120),
+                BrandPalette::SECONDARY_TEXT,
             );
         }
 
@@ -714,14 +714,17 @@ impl MuvrixApp {
         let peak_x = nits_to_x(peak);
         painter.line_segment(
             [Pos2::new(peak_x, y_top), Pos2::new(peak_x, y_bottom)],
-            Stroke::new(1.0_f32, Color32::from_rgba_premultiplied(95, 185, 255, 100)),
+            Stroke::new(
+                1.0_f32,
+                BrandPalette::with_alpha(BrandPalette::ACCENT_BLUE, 100),
+            ),
         );
         painter.text(
             Pos2::new(peak_x, y_top - 10.0),
             egui::Align2::CENTER_BOTTOM,
             format!("Target Peak: {:.0}n", peak),
             egui::FontId::proportional(9.5),
-            Color32::from_rgb(95, 185, 255),
+            BrandPalette::ACCENT_BLUE,
         );
 
         // Tone-mapping curve points
@@ -739,7 +742,7 @@ impl MuvrixApp {
         }
 
         // Draw glowing tone-mapping curve
-        let curve_color = Color32::from_rgb(134, 239, 172); // Lime/Emerald tone
+        let curve_color = BrandPalette::OK_GREEN; // Lime/Emerald tone
         for w in curve_points.windows(2) {
             painter.line_segment([w[0], w[1]], Stroke::new(2.0_f32, curve_color));
         }
@@ -762,13 +765,9 @@ impl MuvrixApp {
                         Pos2::new(mouse_pos.x, y_top),
                         Pos2::new(mouse_pos.x, y_bottom),
                     ],
-                    Stroke::new(1.0_f32, Color32::from_rgba_premultiplied(250, 204, 21, 160)),
+                    Stroke::new(1.0_f32, BrandPalette::with_alpha(BrandPalette::GOLD, 160)),
                 );
-                painter.circle_filled(
-                    Pos2::new(mouse_pos.x, cursor_y),
-                    4.0,
-                    Color32::from_rgb(250, 204, 21),
-                );
+                painter.circle_filled(Pos2::new(mouse_pos.x, cursor_y), 4.0, BrandPalette::GOLD);
 
                 // Hover readout badge
                 let readout = format!(
@@ -790,12 +789,12 @@ impl MuvrixApp {
                 painter.rect_filled(
                     badge_rect,
                     3.0,
-                    Color32::from_rgba_premultiplied(10, 10, 12, 220),
+                    BrandPalette::with_alpha(BrandPalette::OBSIDIAN, 220),
                 );
                 painter.rect_stroke(
                     badge_rect,
                     3.0,
-                    Stroke::new(1.0_f32, Color32::from_rgb(250, 204, 21)),
+                    Stroke::new(1.0_f32, BrandPalette::GOLD),
                     egui::StrokeKind::Inside,
                 );
                 painter.text(
@@ -803,7 +802,7 @@ impl MuvrixApp {
                     egui::Align2::CENTER_CENTER,
                     readout,
                     egui::FontId::monospace(9.5),
-                    Color32::from_rgb(250, 204, 21),
+                    BrandPalette::GOLD,
                 );
             }
         } else {
