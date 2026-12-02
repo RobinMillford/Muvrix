@@ -35,7 +35,6 @@ mkdir -p "$OUTPUT_DIR"
 rm -rf "$STAGING_DIR" "$REPO_DIR"
 mkdir -p "$STAGING_DIR/export/share/applications"
 mkdir -p "$STAGING_DIR/export/share/metainfo"
-mkdir -p "$STAGING_DIR/export/share/icons/hicolor/scalable/apps"
 mkdir -p "$STAGING_DIR/export/share/icons/hicolor/256x256/apps"
 mkdir -p "$STAGING_DIR/files/bin" "$STAGING_DIR/files/libexec" "$STAGING_DIR/files/lib/muvrix"
 
@@ -109,8 +108,6 @@ else
     cp "assets/branding/icons/muvrix-256x256.png" \
         "$STAGING_DIR/export/share/icons/hicolor/256x256/apps/${APP_ID}.png"
 fi
-chmod 644 "$STAGING_DIR/export/share/icons/hicolor/scalable/apps/${APP_ID}.svg"
-
 for size in 16 24 32 48 64 128 256 512; do
     ICON_DIR="$STAGING_DIR/export/share/icons/hicolor/${size}x${size}/apps"
     mkdir -p "$ICON_DIR"

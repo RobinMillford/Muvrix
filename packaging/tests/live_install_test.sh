@@ -21,12 +21,18 @@ WL_DIR="$(mktemp -d "/tmp/muvrix-wl-$FORMAT.XXXXXX")"
 CAPTURE_DIR="$(mktemp -d "/tmp/muvrix-shot-$FORMAT.XXXXXX")"
 mkdir -p "$RESULTS_DIR"
 
+# Rootless podman uses XDG_RUNTIME_DIR for its crun state. On GitHub runners
+# /run/user/<uid> may not exist or may not be writable; use a fresh 0700 dir.
+PODMAN_RUNTIME_DIR="$(mktemp -d "${TMPDIR:-/tmp}/muvrix-podman-runtime-$FORMAT.XXXXXX")"
+chmod 700 "$PODMAN_RUNTIME_DIR"
+export XDG_RUNTIME_DIR="$PODMAN_RUNTIME_DIR"
+
 STATUS="FAIL"
 CLEANED="no"
 
 cleanup() {
     stop_weston "$WL_DIR"
-    rm -rf "$WL_DIR"
+    rm -rf "$WL_DIR" "$PODMAN_RUNTIME_DIR"
 }
 trap cleanup EXIT
 
@@ -64,10 +70,12 @@ echo '[*] Installing .deb with apt (dependency resolution enabled)'
 apt-get install -y -qq '/workspace/target/packages/$(basename "$DEB")' >/tmp/apt.log 2>&1 || { tail -20 /tmp/apt.log; exit 10; }
 dpkg-query -W -f='installed=\${Version}\n' muvrix
 echo '[*] Host libmpv present?' \$(ldconfig -p | grep -c 'libmpv' || true)
+set +e
 XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 \
   MUVRIX_CAPTURE_WINDOW_PNG=/out/deb-launch.png MUVRIX_CAPTURE_AND_EXIT=1 \
   muvrix > /tmp/app.log 2>&1
 echo launch_exit_code=\$?
+set -e
 tail -5 /tmp/app.log
 ls -l /out
 apt-get remove -y -qq muvrix >/dev/null 2>&1
@@ -85,10 +93,12 @@ dnf install -y -q '/workspace/target/packages/$(basename "$RPM")' >/tmp/dnf.log 
 rpm -q muvrix
 dnf install -y -q weston mesa-dri-drivers >/tmp/dnf2.log 2>&1 || { tail -20 /tmp/dnf2.log; exit 11; }
 echo '[*] Host libmpv present?' \$(ldconfig -p | grep -c 'libmpv' || true)
+set +e
 XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 \
   MUVRIX_CAPTURE_WINDOW_PNG=/out/rpm-launch.png MUVRIX_CAPTURE_AND_EXIT=1 \
   muvrix > /tmp/app.log 2>&1
 echo launch_exit_code=\$?
+set -e
 tail -5 /tmp/app.log
 ls -l /out
 dnf remove -y -q muvrix >/dev/null 2>&1
@@ -105,15 +115,17 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null 2>&1
 apt-get install -y -qq --no-install-recommends weston libgl1-mesa-dri libegl1 libgl1 \
     libdbus-1-3 libssl3 libwayland-client0 libwayland-egl1 libxkbcommon0 libxkbcommon-x11-0 \
-    libwayland-server0 libdrm2 >/dev/null 2>&1
+    libwayland-server0 libdrm2 libxrandr2 >/dev/null 2>&1
 echo '[*] Host libmpv present?' \$(ldconfig -p | grep -c 'libmpv' || true)
 cp '/workspace/target/packages/$(basename "$APPIMAGE")' /tmp/muvrix.AppImage
 chmod +x /tmp/muvrix.AppImage
 /tmp/muvrix.AppImage --appimage-extract >/dev/null
+set +e
 XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 APPIMAGE_EXTRACT_AND_RUN=1 \
   MUVRIX_CAPTURE_WINDOW_PNG=/out/appimage-launch.png MUVRIX_CAPTURE_AND_EXIT=1 \
   /tmp/muvrix.AppImage > /tmp/app.log 2>&1
 echo launch_exit_code=\$?
+set -e
 tail -5 /tmp/app.log
 ls -l /out
 rm -rf /tmp/muvrix.AppImage squashfs-root
