@@ -8,7 +8,7 @@
 # (2.39). 2.39 excludes Debian 12, Ubuntu 22.04/24.04-pre-update, and every
 # distribution older than ~2024. 2.36 is the lowest release that still carries
 # the complete dev-dependency set: Ubuntu 22.04 (glibc 2.35) lacks
-# libshaderc-dev entirely, and libplacebo is configured with -Dshaderc=enabled.
+# libshaderc-dev entirely; libplacebo uses -Dglslang=enabled (-Dshaderc=disabled).
 # Rather than disable a shader compiler the upstream stack enables by default,
 # the baseline moves up one notch to the oldest release where nothing has to be
 # turned off.

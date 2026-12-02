@@ -186,7 +186,7 @@ echo "[*] Building libplacebo ${PLACEBO_VERSION}" >&2
 cd "/tmp/$PLACEBO_SRC"
 meson setup build --buildtype=release --prefix="$PREFIX" \
     -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false \
-    -Dvulkan=enabled -Dshaderc=enabled -Dglslang=enabled \
+    -Dvulkan=enabled -Dshaderc=disabled -Dglslang=enabled \
     -Dlcms=enabled -Dd3d11=disabled -Dopengl=enabled
 ninja -C build
 ninja -C build install
