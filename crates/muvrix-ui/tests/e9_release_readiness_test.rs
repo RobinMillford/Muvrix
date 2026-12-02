@@ -176,9 +176,9 @@ fn release_manifest_is_complete_and_verifiable() {
         .filter_map(|line| line.split_whitespace().nth(1))
         .collect();
     for expected in [
-        "muvrix_0.1.0_amd64.deb",
-        "muvrix-0.1.0-1.x86_64.rpm",
-        "Muvrix-0.1.0-x86_64.AppImage",
+        "muvrix_0.1.1_amd64.deb",
+        "muvrix-0.1.1-1.x86_64.rpm",
+        "Muvrix-0.1.1-x86_64.AppImage",
         "org.muvrix.Muvrix.flatpak",
         "org.muvrix.Muvrix.flatpakref",
     ] {
@@ -191,7 +191,7 @@ fn release_manifest_is_complete_and_verifiable() {
     // Every artifact is large enough to contain the private runtime.
     let runtime_manifest = repo_root().join("target/runtime/runtime-manifest.json");
     if runtime_manifest.exists() {
-        for artifact in ["muvrix_0.1.0_amd64.deb", "muvrix-0.1.0-1.x86_64.rpm"] {
+        for artifact in ["muvrix_0.1.1_amd64.deb", "muvrix-0.1.1-1.x86_64.rpm"] {
             let path = packages.join(artifact);
             let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
             assert!(

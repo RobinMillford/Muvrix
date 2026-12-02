@@ -1,5 +1,8 @@
 name: Release Packaging & Verification
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ "phase-*", "main", "master" ]
@@ -148,3 +151,36 @@ jobs:
               same = a.get(name) == b.get(name)
               print(f"{name}: {'IDENTICAL' if same else 'DIFFERENT'}")
           PY
+
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ build, flatpak-launch, reproducibility ]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: muvrix-release
+          path: release
+
+      - name: Restore artifact layout
+        run: |
+          mkdir -p target/packages docs/release
+          cp release/target/packages/* target/packages/ 2>/dev/null || true
+          cp release/docs/release/* docs/release/ 2>/dev/null || true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(target/packages/* docs/release/*)
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Muvrix $GITHUB_REF_NAME" \
+            --notes "Muvrix $GITHUB_REF_NAME release. Install with curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh. SHA256SUMS is included." \
+            "${files[@]}"

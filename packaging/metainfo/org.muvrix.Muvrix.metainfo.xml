@@ -43,7 +43,7 @@
   <content_rating type="oars-1.1" />
 
   <releases>
-    <release version="0.1.0" date="2026-11-16">
+    <release version="0.1.1" date="2026-12-02">
       <description>
         <p>Production release introducing the full Phase D feature suite.</p>
       </description>

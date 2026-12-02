@@ -109,10 +109,10 @@ test_help() {
   run "$d" --help && grep -q "Usage:" "$d/log"
 }
 
-# 2. --version prints 0.1.0
+# 2. --version prints 0.1.1
 test_version() {
   local d; d=$(make_testbed with no no no no)
-  run "$d" --version && [ "$(cat "$d/log")" = "0.1.0" ]
+  run "$d" --version && [ "$(cat "$d/log")" = "0.1.1" ]
 }
 
 # 3. unknown option -> non-zero
@@ -132,7 +132,7 @@ test_uninstall_preserves_data() {
 # 5. --release pin accepted
 test_release_pin() {
   local d; d=$(make_testbed with no no yes yes)
-  run "$d" --dry-run --release 0.1.0 && grep -q "v0.1.0" "$d/log"
+  run "$d" --dry-run --release 0.1.1 && grep -q "v0.1.1" "$d/log"
 }
 
 # 6. --dry-run prints commands without invoking flatpak

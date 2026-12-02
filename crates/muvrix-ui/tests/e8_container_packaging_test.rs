@@ -81,7 +81,7 @@ fn deb_control(deb: &Path) -> Option<String> {
 
 #[test]
 fn test_deb_control_is_a_binary_stanza() {
-    let deb = packages_dir().join("muvrix_0.1.0_amd64.deb");
+    let deb = packages_dir().join("muvrix_0.1.1_amd64.deb");
     if !deb.exists() {
         eprintln!("skipping: {} not built", deb.display());
         return;
@@ -102,7 +102,7 @@ fn test_deb_control_is_a_binary_stanza() {
         "DEBIAN/control must not contain the source package stanza"
     );
     for field in [
-        "Version: 0.1.0",
+        "Version: 0.1.1",
         "Architecture: amd64",
         "Maintainer:",
         "Depends:",
@@ -124,7 +124,7 @@ fn test_deb_real_installation_in_ubuntu() {
         return;
     }
     let root = repo_root();
-    let deb = packages_dir().join("muvrix_0.1.0_amd64.deb");
+    let deb = packages_dir().join("muvrix_0.1.1_amd64.deb");
     if !deb.exists() {
         eprintln!("skipping: {} not built", deb.display());
         return;
@@ -138,9 +138,9 @@ fn test_deb_real_installation_in_ubuntu() {
 set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ./packages/muvrix_0.1.0_amd64.deb
+apt-get install -y -qq ./packages/muvrix_0.1.1_amd64.deb
 test -x /usr/bin/muvrix
-dpkg -s muvrix | grep -qx 'Version: 0.1.0'
+dpkg -s muvrix | grep -qx 'Version: 0.1.1'
 dpkg -r muvrix >/dev/null
 test ! -e /usr/bin/muvrix
 echo INSTALL_UNINSTALL_OK
@@ -163,7 +163,7 @@ echo INSTALL_UNINSTALL_OK
 
 #[test]
 fn test_rpm_metadata_parses_with_native_rpm() {
-    let rpm = packages_dir().join("muvrix-0.1.0-1.x86_64.rpm");
+    let rpm = packages_dir().join("muvrix-0.1.1-1.x86_64.rpm");
     if !rpm.exists() {
         eprintln!("skipping: {} not built", rpm.display());
         return;
@@ -182,7 +182,7 @@ fn test_rpm_metadata_parses_with_native_rpm() {
                 "fedora:40",
                 "rpm",
                 "-qip",
-                "/packages/muvrix-0.1.0-1.x86_64.rpm",
+                "/packages/muvrix-0.1.1-1.x86_64.rpm",
             ])
             .output()
     } else {
@@ -208,7 +208,7 @@ fn test_rpm_metadata_parses_with_native_rpm() {
     assert_eq!(value_of("Name"), Some("muvrix"), "rpm Name wrong\n{info}");
     assert_eq!(
         value_of("Version"),
-        Some("0.1.0"),
+        Some("0.1.1"),
         "rpm Version wrong\n{info}"
     );
     assert_eq!(
@@ -231,7 +231,7 @@ fn test_rpm_real_installation_in_fedora() {
         return;
     }
     let root = repo_root();
-    let rpm = packages_dir().join("muvrix-0.1.0-1.x86_64.rpm");
+    let rpm = packages_dir().join("muvrix-0.1.1-1.x86_64.rpm");
     if !rpm.exists() {
         eprintln!("skipping: {} not built", rpm.display());
         return;
@@ -239,9 +239,9 @@ fn test_rpm_real_installation_in_fedora() {
 
     let script = r#"
 set -e
-dnf install -y -q /packages/muvrix-0.1.0-1.x86_64.rpm
+dnf install -y -q /packages/muvrix-0.1.1-1.x86_64.rpm
 test -x /usr/bin/muvrix
-rpm -q --qf '%{VERSION}\n' muvrix | grep -qx '0.1.0'
+rpm -q --qf '%{VERSION}\n' muvrix | grep -qx '0.1.1'
 dnf remove -y -q muvrix
 test ! -e /usr/bin/muvrix
 echo INSTALL_UNINSTALL_OK
@@ -375,7 +375,7 @@ fn test_flatpak_real_installation() {
 
 #[test]
 fn test_appimage_standalone_extraction_and_run() {
-    let appimage_path = packages_dir().join("Muvrix-0.1.0-x86_64.AppImage");
+    let appimage_path = packages_dir().join("Muvrix-0.1.1-x86_64.AppImage");
     if !appimage_path.exists() {
         eprintln!("skipping: {} not built", appimage_path.display());
         return;

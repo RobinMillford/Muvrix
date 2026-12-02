@@ -7,7 +7,7 @@
 
   <p>
     <a href="https://github.com/RobinMillford/Muvrix/releases"><img src="https://img.shields.io/github/v/release/RobinMillford/Muvrix?display_name=tag&style=flat-square&color=C8EE75" alt="Latest release" /></a>
-    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-LGPL--2.1-purple?style=flat-square" alt="License" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/License-LGPL--2.1--or--later-purple?style=flat-square" alt="License" /></a>
     <a href="https://github.com/RobinMillford/Muvrix/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RobinMillford/Muvrix/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
     <a href="https://github.com/RobinMillford/Muvrix/actions/workflows/packaging.yml"><img src="https://img.shields.io/github/actions/workflow/status/RobinMillford/Muvrix/packaging.yml?branch=main&style=flat-square" alt="Packaging CI" /></a>
     <a href="docs/BUILDING.md"><img src="https://img.shields.io/badge/Built%20with%20Rust%20%E2%80%94%20stable-red?style=flat-square" alt="Rust" /></a>
@@ -32,7 +32,7 @@ Muvrix's architecture separates concerns into four audited crates — a hand-wri
 |  |  |  |
 |---|---|---|
 | **4K / HDR**<br />HEVC Main10, HDR10, PQ transfer, BT.2020 primaries, 10-bit presentation<br />Verified on Intel VA-API | **Fast by default**<br />Frames presented by the compositor's own cadence — no vsync fighting, no dropped frames<br />`report_swap` acknowledges frames only after the compositor shows them | **Lean**<br />Zero blocking round trips into the engine on the render path<br />Audio DSP tuned for hardware decode headroom |
-| **Cross-format**<br />HEVC, VP9, AV1, H.264, MP4, MKV, MOV, WebM | **Rich UI**<br />Queue, watch history, SQLite FTS5 search, subtitle offset, chapters<br />MPRIS2 integration, sleep inhibition | **Open**<br />LGPL-2.1 — fork it, audit it, ship it<br />No telemetry |
+| **Cross-format**<br />HEVC, VP9, AV1, H.264, MP4, MKV, MOV, WebM | **Rich UI**<br />Queue, watch history, SQLite FTS5 search, subtitle offset, chapters<br />MPRIS2 integration, sleep inhibition | **Open**<br />LGPL-2.1-or-later — fork it, audit it, ship it<br />No telemetry |
 
 </div>
 

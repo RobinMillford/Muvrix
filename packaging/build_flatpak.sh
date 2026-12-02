@@ -24,7 +24,7 @@ if [ "$APP_ID" != "org.muvrix.Muvrix" ]; then
     exit 1
 fi
 
-VERSION="0.1.0"
+VERSION="0.1.1"
 OUTPUT_DIR="target/packages"
 PKG_NAME="${APP_ID}.flatpak"
 REF_NAME="${APP_ID}.flatpakref"

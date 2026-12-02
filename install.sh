@@ -17,7 +17,7 @@ set -eu
 PROGNAME="install.sh"
 MUVRIX_REPO="RobinMillford/Muvrix"
 MUVRIX_APPID="org.muvrix.Muvrix"
-INSTALLER_VERSION="0.1.0"
+INSTALLER_VERSION="0.1.1"
 
 MODE="install"
 DRY_RUN=0
@@ -43,7 +43,7 @@ Options:
       --system        Install system-wide (requires administrator privileges)
       --user          Install per-user (default; no privileges required)
       --uninstall     Remove the Flatpak installation
-      --release X     Install a specific release version (e.g. --release 0.1.0)
+      --release X     Install a specific release version (e.g. --release 0.1.1)
       --from-local P  Install from a local .flatpak bundle or release directory
 
 What it does:

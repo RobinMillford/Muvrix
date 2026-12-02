@@ -14,7 +14,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 echo "=== Building Muvrix Fedora/RHEL (.rpm) Package ==="
 cd "$REPO_ROOT"
 
-VERSION="0.1.0"
+VERSION="0.1.1"
 RELEASE="1"
 ARCH="x86_64"
 PKG_NAME="muvrix-${VERSION}-${RELEASE}.${ARCH}.rpm"
@@ -91,7 +91,7 @@ Name:           muvrix
 Version:        ${VERSION}
 Release:        ${RELEASE}
 Summary:        Modern native desktop media player
-License:        GPL-2.0-or-later
+License:        LGPL-2.1-or-later
 URL:            https://github.com/RobinMillford/Muvrix
 AutoReqProv:    no
 Requires:       glibc >= 2.39, mesa-libEGL, mesa-libGL, dbus-libs, openssl-libs, libwayland-client, libwayland-egl, libxkbcommon, libxkbcommon-x11, libX11, libXrandr, libva, hicolor-icon-theme

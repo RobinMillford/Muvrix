@@ -151,9 +151,9 @@ bash packaging/build_flatpak.sh
 
 # 10. Verify every artifact with the native tool of its format.
 echo "[*] Step 10: Verifying artifacts with native package tooling..."
-DEB_ARTIFACT="muvrix_0.1.0_amd64.deb"
-RPM_ARTIFACT="muvrix-0.1.0-1.x86_64.rpm"
-APPIMAGE_ARTIFACT="Muvrix-0.1.0-x86_64.AppImage"
+DEB_ARTIFACT="muvrix_0.1.1_amd64.deb"
+RPM_ARTIFACT="muvrix-0.1.1-1.x86_64.rpm"
+APPIMAGE_ARTIFACT="Muvrix-0.1.1-x86_64.AppImage"
 FLATPAK_ARTIFACT="org.muvrix.Muvrix.flatpak"
 FLATPAKREF_ARTIFACT="org.muvrix.Muvrix.flatpakref"
 

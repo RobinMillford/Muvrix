@@ -1,4 +1,4 @@
-muvrix (0.1.0-1) unstable; urgency=medium
+muvrix (0.1.1-1) unstable; urgency=medium
 
   * Initial production release of Muvrix Desktop.
   * Complete Phase D features: Pro Audio DSP, Video Shaders, FTS5 Search,

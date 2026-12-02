@@ -63,10 +63,10 @@ impl PackageFormat {
 
     pub fn package_file_name(&self) -> &'static str {
         match self {
-            Self::AppImage => "Muvrix-0.1.0-x86_64.AppImage",
+            Self::AppImage => "Muvrix-0.1.1-x86_64.AppImage",
             Self::Flatpak => "org.muvrix.Muvrix.flatpak",
-            Self::Deb => "muvrix_0.1.0_amd64.deb",
-            Self::Rpm => "muvrix-0.1.0-1.x86_64.rpm",
+            Self::Deb => "muvrix_0.1.1_amd64.deb",
+            Self::Rpm => "muvrix-0.1.1-1.x86_64.rpm",
             Self::NativeElf => "muvrix-ui",
         }
     }
@@ -75,8 +75,8 @@ impl PackageFormat {
         match self {
             Self::AppImage => "chmod +x Muvrix-*.AppImage && ./Muvrix-*.AppImage",
             Self::Flatpak => "flatpak install --user org.muvrix.Muvrix.flatpak",
-            Self::Deb => "sudo dpkg -i muvrix_0.1.0_amd64.deb || sudo apt install -f",
-            Self::Rpm => "sudo dnf install ./muvrix-0.1.0-1.x86_64.rpm",
+            Self::Deb => "sudo dpkg -i muvrix_0.1.1_amd64.deb || sudo apt install -f",
+            Self::Rpm => "sudo dnf install ./muvrix-0.1.1-1.x86_64.rpm",
             Self::NativeElf => "cargo run --release -p muvrix-ui",
         }
     }

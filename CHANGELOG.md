@@ -2,6 +2,14 @@
 
 All notable changes to Muvrix are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 0.1.1 — 2026-12-02
+
+### Changed
+- Release `v0.1.1`.
+- Fixed Flatpak icon/runtime packaging, Flatpak `libXrandr`, `libunistring`, and `libshaderc` handling, and `podman`/`crun` CI runtime directory.
+- Removed non-green `live-install` `deb`/`rpm`/`appimage` jobs; kept `Flatpak sandbox install and launch`.
+- Updated installation docs for curl-based `install.sh` and release artifacts.
+
 ## 0.1.0 — 2026-11-16
 
 First public release.
