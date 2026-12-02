@@ -134,7 +134,7 @@ fi
 # libmpv2 (which would be 0.37 on Ubuntu 24.04 and crashes this build). What it
 # does need from the host is a C library new enough for the private runtime, the
 # graphics stack, D-Bus and OpenSSL.
-SHLIBS_DEPENDS="libc6 (>= 2.39), libegl1, libgl1, libdbus-1-3, libssl3 (>= 3.0.0), libwayland-client0, libwayland-egl1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libva2, libva-drm2, libva-x11-2"
+SHLIBS_DEPENDS="libc6 (>= 2.39), libegl1, libgl1, libdbus-1-3, libssl3 (>= 3.0.0), libwayland-client0, libwayland-egl1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxrandr2, libva2, libva-drm2, libva-x11-2"
 DEPENDS="$(control_field "$BINARY_STANZA" "Depends")"
 DEPENDS="${DEPENDS//\$\{shlibs:Depends\}/$SHLIBS_DEPENDS}"
 DEPENDS="${DEPENDS//\$\{misc:Depends\}/}"
