@@ -161,6 +161,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
@@ -181,6 +183,7 @@ jobs:
           shopt -s nullglob
           files=(target/packages/* docs/release/*)
           gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
             --title "Muvrix $GITHUB_REF_NAME" \
             --notes "Muvrix $GITHUB_REF_NAME release. Install with curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh. SHA256SUMS is included." \
             "${files[@]}"
