@@ -15,7 +15,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 echo "=== Building Muvrix Debian (.deb) Package ==="
 cd "$REPO_ROOT"
 
-VERSION="0.1.1"
+VERSION="0.1.2"
 ARCH="amd64"
 PKG_NAME="muvrix_${VERSION}_${ARCH}.deb"
 OUTPUT_DIR="target/packages"

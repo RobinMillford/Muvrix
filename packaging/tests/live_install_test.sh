@@ -51,9 +51,9 @@ start_display() {
     echo "[*] Wayland socket: $WL_DIR/wayland-0"
 }
 
-DEB="$PKG_DIR/muvrix_0.1.1_amd64.deb"
-RPM="$PKG_DIR/muvrix-0.1.1-1.x86_64.rpm"
-APPIMAGE="$PKG_DIR/Muvrix-0.1.1-x86_64.AppImage"
+DEB="$PKG_DIR/muvrix_0.1.2_amd64.deb"
+RPM="$PKG_DIR/muvrix-0.1.2-1.x86_64.rpm"
+APPIMAGE="$PKG_DIR/Muvrix-0.1.2-x86_64.AppImage"
 FLATPAK="$PKG_DIR/org.muvrix.Muvrix.flatpak"
 
 case "$FORMAT" in

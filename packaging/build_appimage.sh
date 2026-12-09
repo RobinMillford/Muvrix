@@ -8,7 +8,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 echo "=== Building Muvrix AppImage (x86_64) ==="
 cd "$REPO_ROOT"
 
-VERSION="0.1.1"
+VERSION="0.1.2"
 ARCH="x86_64"
 PKG_NAME="Muvrix-${VERSION}-${ARCH}.AppImage"
 OUTPUT_DIR="target/packages"

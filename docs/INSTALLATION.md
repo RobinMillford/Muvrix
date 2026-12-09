@@ -12,9 +12,9 @@ This guide covers all supported installation paths for Muvrix.
 | One-command (AppImage) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --appimage` | Any Linux x86-64 |
 | One-command (Flatpak) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --flatpak` | Sandboxed |
 | Flatpak | `flatpak install flathub org.muvrix.Muvrix` | Recommended; sandboxed |
-| DEB | `sudo apt install ./muvrix_0.1.1_amd64.deb` | Debian/Ubuntu |
-| RPM | `sudo dnf install ./muvrix-0.1.1-1.x86_64.rpm` | Fedora/RHEL |
-| AppImage | `chmod +x Muvrix-0.1.1-x86_64.AppImage && ./Muvrix-0.1.1-x86_64.AppImage` | Portable |
+| DEB | `sudo apt install ./muvrix_0.1.2_amd64.deb` | Debian/Ubuntu |
+| RPM | `sudo dnf install ./muvrix-0.1.2-1.x86_64.rpm` | Fedora/RHEL |
+| AppImage | `chmod +x Muvrix-0.1.2-x86_64.AppImage && ./Muvrix-0.1.2-x86_64.AppImage` | Portable |
 | Source | See below | For contributors |
 
 ## Prerequisites
@@ -58,7 +58,7 @@ rm -rf ~/.var/app/org.muvrix.Muvrix
 ## DEB
 
 ```sh
-sudo dpkg -i muvrix_0.1.1_amd64.deb
+sudo dpkg -i muvrix_0.1.2_amd64.deb
 ```
 
 If you have dependency issues:
@@ -74,26 +74,26 @@ desktop entry under `/usr/share/applications/org.muvrix.Muvrix.desktop`.
 ## RPM
 
 ```sh
-sudo rpm -i muvrix-0.1.1-1.x86_64.rpm
+sudo rpm -i muvrix-0.1.2-1.x86_64.rpm
 ```
 
 Or with dnf:
 
 ```sh
-sudo dnf install ./muvrix-0.1.1-1.x86_64.rpm
+sudo dnf install ./muvrix-0.1.2-1.x86_64.rpm
 ```
 
 ## AppImage
 
 ```sh
-chmod +x Muvrix-0.1.1-x86_64.AppImage
-./Muvrix-0.1.1-x86_64.AppImage
+chmod +x Muvrix-0.1.2-x86_64.AppImage
+./Muvrix-0.1.2-x86_64.AppImage
 ```
 
 If AppImage extraction or FUSE fails:
 
 ```sh
-./Muvrix-0.1.1-x86_64.AppImage --appimage-extract-and-run
+./Muvrix-0.1.2-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ## From source

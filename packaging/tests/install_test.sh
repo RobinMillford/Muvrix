@@ -109,10 +109,10 @@ test_help() {
   run "$d" --help && grep -q "Usage:" "$d/log"
 }
 
-# 2. --version prints 0.1.1
+# 2. --version prints 0.1.2
 test_version() {
   local d; d=$(make_testbed with no no no no)
-  run "$d" --version && [ "$(cat "$d/log")" = "0.1.1" ]
+  run "$d" --version && [ "$(cat "$d/log")" = "0.1.2" ]
 }
 
 # 3. unknown option -> non-zero
@@ -132,7 +132,7 @@ test_uninstall_preserves_data() {
 # 5. --release pin accepted
 test_release_pin() {
   local d; d=$(make_testbed with no no yes yes)
-  run "$d" --dry-run --release 0.1.1 && grep -q "v0.1.1" "$d/log"
+  run "$d" --dry-run --release 0.1.2 && grep -q "v0.1.2" "$d/log"
 }
 
 # 6. --dry-run prints commands without invoking flatpak
@@ -196,7 +196,7 @@ test_deb_flag_dry_run() {
   local d; d=$(make_testbed with no no yes yes)
   run "$d" --dry-run --deb
   local rc=$?
-  [ "$rc" -eq 0 ] && grep -q "format=deb" "$d/log" && grep -q "apt install" "$d/log" && grep -q "muvrix_0.1.1_amd64.deb" "$d/log"
+  [ "$rc" -eq 0 ] && grep -q "format=deb" "$d/log" && grep -q "apt install" "$d/log" && grep -q "muvrix_0.1.2_amd64.deb" "$d/log"
 }
 
 # 14. --rpm dry-run selects rpm format and prints dnf/rpm install
@@ -209,7 +209,7 @@ EOF
   chmod +x "$d/bin/dnf"
   run "$d" --dry-run --rpm
   local rc=$?
-  [ "$rc" -eq 0 ] && grep -q "format=rpm" "$d/log" && grep -q "dnf install" "$d/log" && grep -q "muvrix-0.1.1-1.x86_64.rpm" "$d/log"
+  [ "$rc" -eq 0 ] && grep -q "format=rpm" "$d/log" && grep -q "dnf install" "$d/log" && grep -q "muvrix-0.1.2-1.x86_64.rpm" "$d/log"
 }
 
 # 15. --appimage dry-run selects appimage format without requiring sudo
@@ -217,7 +217,7 @@ test_appimage_flag_dry_run() {
   local d; d=$(make_testbed without no yes no yes)
   run "$d" --dry-run --appimage
   local rc=$?
-  [ "$rc" -eq 0 ] && grep -q "format=appimage" "$d/log" && grep -q "Muvrix-0.1.1-x86_64.AppImage" "$d/log"
+  [ "$rc" -eq 0 ] && grep -q "format=appimage" "$d/log" && grep -q "Muvrix-0.1.2-x86_64.AppImage" "$d/log"
 }
 
 # 16. invalid --format is rejected cleanly
@@ -244,7 +244,7 @@ test_local_appimage_install_and_uninstall() {
 /bin/cp "$@"
 EOF
   chmod +x "$d/bin/cp"
-  local fake_ai="$d/Muvrix-0.1.1-x86_64.AppImage"
+  local fake_ai="$d/Muvrix-0.1.2-x86_64.AppImage"
   cat > "$fake_ai" <<'EOF'
 #!/bin/sh
 exit 0

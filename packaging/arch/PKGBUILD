@@ -24,7 +24,7 @@
 # playback-tested on a real Arch system in this repository's CI.
 
 pkgname=muvrix
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="Native Linux desktop media player powered by libmpv"
 arch=('x86_64' 'aarch64')

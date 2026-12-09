@@ -43,6 +43,11 @@
   <content_rating type="oars-1.1" />
 
   <releases>
+    <release version="0.1.2" date="2026-12-09">
+      <description>
+        <p>Multi-distro Linux packaging and installer release with Wayland and Mesa runtime compatibility fixes.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-02">
       <description>
         <p>Production release introducing the full Phase D feature suite.</p>

@@ -2,6 +2,15 @@
 
 All notable changes to Muvrix are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 0.1.2 — 2026-12-09
+
+### Changed
+- Release `v0.1.2`.
+- Excluded `libwayland-*` and `libstdc++` from the bundled Debian 12 private runtime so host compositors and Mesa drivers load cleanly across Ubuntu, Debian, and Fedora.
+- Re-enabled live container install, headless Wayland launch, screenshot capture, and uninstall verification for `.deb`, `.rpm`, `AppImage`, and `.flatpak` (testing `.rpm` against `fedora:42`).
+- Upgraded `install.sh` with `--format auto|flatpak|deb|rpm|appimage` (`--flatpak`, `--deb`, `--rpm`, `--appimage`), `SHA256SUMS` verification, and matching uninstall support.
+- Fixed deterministic Debian/Flatpak timestamps, `.deb`/`.rpm` `libwayland-cursor` dependencies, SBOM/PKGBUILD LGPL-2.1-or-later license metadata, and tag-release publishing.
+
 ## 0.1.1 — 2026-12-02
 
 ### Changed

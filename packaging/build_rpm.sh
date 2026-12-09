@@ -14,7 +14,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 echo "=== Building Muvrix Fedora/RHEL (.rpm) Package ==="
 cd "$REPO_ROOT"
 
-VERSION="0.1.1"
+VERSION="0.1.2"
 RELEASE="1"
 ARCH="x86_64"
 PKG_NAME="muvrix-${VERSION}-${RELEASE}.${ARCH}.rpm"
