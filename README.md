@@ -8,9 +8,9 @@
   <p>
     <a href="https://github.com/RobinMillford/Muvrix/releases"><img src="https://img.shields.io/github/v/release/RobinMillford/Muvrix?display_name=tag&style=flat-square&color=C8EE75" alt="Latest release" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-LGPL--2.1--or--later-purple?style=flat-square" alt="License" /></a>
-    <a href="https://github.com/RobinMillford/Muvrix/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RobinMillford/Muvrix/ci.yml?branch=main&style=flat-square" alt="CI status" /></a>
-    <a href="https://github.com/RobinMillford/Muvrix/actions/workflows/packaging.yml"><img src="https://img.shields.io/github/actions/workflow/status/RobinMillford/Muvrix/packaging.yml?branch=main&style=flat-square" alt="Packaging CI" /></a>
-    <a href="docs/BUILDING.md"><img src="https://img.shields.io/badge/Built%20with%20Rust%20%E2%80%94%20stable-red?style=flat-square" alt="Rust" /></a>
+    <a href="https://github.com/RobinMillford/Muvrix/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RobinMillford/Muvrix/ci.yml?branch=main&label=CI&style=flat-square" alt="CI status" /></a>
+    <a href="https://github.com/RobinMillford/Muvrix/actions/workflows/packaging.yml"><img src="https://img.shields.io/github/actions/workflow/status/RobinMillford/Muvrix/packaging.yml?branch=main&label=packaging&style=flat-square" alt="Packaging CI" /></a>
+    <a href="docs/BUILDING.md"><img src="https://img.shields.io/badge/Built%20with%20Rust%20%E2%80%94%20stable-orange?style=flat-square" alt="Rust" /></a>
     <a href="https://github.com/RobinMillford/Muvrix"><img src="https://img.shields.io/badge/Platform-Linux%20(Wayland)-blue?style=flat-square" alt="Platform" /></a>
   </p>
 </div>
@@ -130,7 +130,7 @@ Muvrix is a fresh start designed for modern Linux desktops. It is not a fork of 
 
 ## Screenshots
 
-> **Note:** No desktop screenshots of the current build have been produced yet. The screenshots in the historical `docs/screenshots/` directory show a different (Android) application and are not used here. When you capture a desktop screenshot, drop it in `docs/screenshots/` and add it to this section.
+> **Note:** Desktop screenshots of the current build have not been committed yet. When you capture a desktop screenshot, place it under `docs/screenshots/` and add it to this section.
 
 Suggested placeholder (replace with real captures):
 
@@ -197,8 +197,14 @@ Muvrix data (`~/.var/app/org.muvrix.Muvrix/`) is never touched by the installer.
 ### Flatpak (recommended)
 
 ```sh
-flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install flathub org.muvrix.Muvrix
+curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --flatpak
+```
+
+Or install the `.flatpak` bundle downloaded from [the releases page](https://github.com/RobinMillford/Muvrix/releases):
+
+```sh
+flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user org.muvrix.Muvrix.flatpak
 flatpak run org.muvrix.Muvrix
 ```
 
@@ -220,8 +226,8 @@ sh install.sh
 git clone https://github.com/RobinMillford/Muvrix.git
 cd Muvrix
 ./packaging/build_runtime_bundle.sh   # builds the private media runtime (pinned)
-cargo build --release -p muvrix-ui
-./target/release/muvrix-ui "/path/to/movie.mkv"
+MPV_LIB_DIR="$PWD/target/runtime/lib" cargo build --release -p muvrix-ui
+LD_LIBRARY_PATH="$PWD/target/runtime/lib" ./target/release/muvrix-ui "/path/to/movie.mkv"
 ```
 
 See [docs/BUILDING.md](docs/BUILDING.md) for the full build matrix.
@@ -341,8 +347,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design.
 git clone https://github.com/RobinMillford/Muvrix.git
 cd Muvrix
 ./packaging/build_runtime_bundle.sh   # pinned libmpv 0.42.0, one-time
-cargo build
-cargo test --workspace --all-targets
+MPV_LIB_DIR="$PWD/target/runtime/lib" cargo build
+LD_LIBRARY_PATH="$PWD/target/runtime/lib" cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 ```
@@ -357,7 +363,7 @@ On first build, the runtime bundle script downloads pinned sources (libmpv 0.42.
 cargo test --workspace --all-targets
 ```
 
-Test coverage spans the workspace (currently ~310 tests), including an embedded Wayland headless smoke test and a genuine 4-format packaging verification suite (`cargo test --test e8_container_packaging_test` / `--test e9_release_readiness_test`). Tests that require a compositor or container engine skip gracefully when unavailable.
+Test coverage spans the workspace (currently ~310 tests), including an embedded Wayland headless smoke test and a genuine 4-format packaging verification suite (`cargo test -p muvrix-ui --test e8_container_packaging_test` / `--test e9_release_readiness_test`). Tests that require a compositor or container engine skip gracefully when unavailable.
 
 ---
 

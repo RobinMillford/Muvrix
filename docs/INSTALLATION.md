@@ -11,7 +11,7 @@ This guide covers all supported installation paths for Muvrix.
 | One-command (`.rpm`) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --rpm` | Fedora/RHEL |
 | One-command (AppImage) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --appimage` | Any Linux x86-64 |
 | One-command (Flatpak) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --flatpak` | Sandboxed |
-| Flatpak | `flatpak install flathub org.muvrix.Muvrix` | Recommended; sandboxed |
+| Flatpak | `flatpak install --user org.muvrix.Muvrix.flatpak` | Recommended; sandboxed |
 | DEB | `sudo apt install ./muvrix_0.1.2_amd64.deb` | Debian/Ubuntu |
 | RPM | `sudo dnf install ./muvrix-0.1.2-1.x86_64.rpm` | Fedora/RHEL |
 | AppImage | `chmod +x Muvrix-0.1.2-x86_64.AppImage && ./Muvrix-0.1.2-x86_64.AppImage` | Portable |
@@ -28,8 +28,8 @@ This guide covers all supported installation paths for Muvrix.
 ## Flatpak
 
 ```sh
-flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install flathub org.muvrix.Muvrix
+flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user org.muvrix.Muvrix.flatpak
 flatpak run org.muvrix.Muvrix
 ```
 
