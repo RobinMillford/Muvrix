@@ -92,7 +92,7 @@ rpm)
     require_artifact "$RPM"
     start_display
     podman run --rm -v "$REPO_ROOT:/workspace:z" -v "$WL_DIR:$WL_DIR:z" \
-        -v "$CAPTURE_DIR:/out:z" -w /workspace fedora:40 bash -c "
+        -v "$CAPTURE_DIR:/out:z" -w /workspace "${MUVRIX_RPM_TEST_IMAGE:-fedora:42}" bash -c "
 set -e
 echo '[*] Installing .rpm with dnf (dependency resolution enabled)'
 dnf install -y -q '/workspace/target/packages/$(basename "$RPM")' >/tmp/dnf.log 2>&1 || { tail -20 /tmp/dnf.log; exit 10; }
