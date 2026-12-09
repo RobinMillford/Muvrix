@@ -71,12 +71,18 @@ apt-get install -y -qq '/workspace/target/packages/$(basename "$DEB")' >/tmp/apt
 dpkg-query -W -f='installed=\${Version}\n' muvrix
 echo '[*] Host libmpv present?' \$(ldconfig -p | grep -c 'libmpv' || true)
 set +e
-XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 \
+XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 RUST_BACKTRACE=1 \
   MUVRIX_CAPTURE_WINDOW_PNG=/out/deb-launch.png MUVRIX_CAPTURE_AND_EXIT=1 \
   muvrix > /tmp/app.log 2>&1
-echo launch_exit_code=\$?
+rc=\$?
+echo launch_exit_code=\$rc
 set -e
-tail -5 /tmp/app.log
+if [ \$rc -ne 0 ]; then
+  cat /tmp/app.log
+  LD_LIBRARY_PATH=/usr/lib/muvrix/lib ldd /usr/lib/muvrix/muvrix || true
+else
+  tail -5 /tmp/app.log
+fi
 ls -l /out
 apt-get remove -y -qq muvrix >/dev/null 2>&1
 test ! -e /usr/bin/muvrix && echo UNINSTALL_CLEAN
@@ -94,12 +100,18 @@ rpm -q muvrix
 dnf install -y -q weston mesa-dri-drivers >/tmp/dnf2.log 2>&1 || { tail -20 /tmp/dnf2.log; exit 11; }
 echo '[*] Host libmpv present?' \$(ldconfig -p | grep -c 'libmpv' || true)
 set +e
-XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 \
+XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 RUST_BACKTRACE=1 \
   MUVRIX_CAPTURE_WINDOW_PNG=/out/rpm-launch.png MUVRIX_CAPTURE_AND_EXIT=1 \
   muvrix > /tmp/app.log 2>&1
-echo launch_exit_code=\$?
+rc=\$?
+echo launch_exit_code=\$rc
 set -e
-tail -5 /tmp/app.log
+if [ \$rc -ne 0 ]; then
+  cat /tmp/app.log
+  LD_LIBRARY_PATH=/usr/lib64/muvrix/lib ldd /usr/lib64/muvrix/muvrix || true
+else
+  tail -5 /tmp/app.log
+fi
 ls -l /out
 dnf remove -y -q muvrix >/dev/null 2>&1
 test ! -e /usr/bin/muvrix && echo UNINSTALL_CLEAN
@@ -121,12 +133,17 @@ cp '/workspace/target/packages/$(basename "$APPIMAGE")' /tmp/muvrix.AppImage
 chmod +x /tmp/muvrix.AppImage
 /tmp/muvrix.AppImage --appimage-extract >/dev/null
 set +e
-XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 APPIMAGE_EXTRACT_AND_RUN=1 \
+XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 APPIMAGE_EXTRACT_AND_RUN=1 RUST_BACKTRACE=1 \
   MUVRIX_CAPTURE_WINDOW_PNG=/out/appimage-launch.png MUVRIX_CAPTURE_AND_EXIT=1 \
   /tmp/muvrix.AppImage > /tmp/app.log 2>&1
-echo launch_exit_code=\$?
+rc=\$?
+echo launch_exit_code=\$rc
 set -e
-tail -5 /tmp/app.log
+if [ \$rc -ne 0 ]; then
+  cat /tmp/app.log
+else
+  tail -5 /tmp/app.log
+fi
 ls -l /out
 rm -rf /tmp/muvrix.AppImage squashfs-root
 " || fail "appimage_container_failed"
