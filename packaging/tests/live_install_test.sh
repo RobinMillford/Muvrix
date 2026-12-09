@@ -109,6 +109,13 @@ set -e
 if [ \$rc -ne 0 ]; then
   cat /tmp/app.log
   LD_LIBRARY_PATH=/usr/lib64/muvrix/lib ldd /usr/lib64/muvrix/muvrix || true
+  dnf install -y -q gdb >/dev/null 2>&1 || true
+  if command -v gdb >/dev/null 2>&1; then
+    XDG_RUNTIME_DIR=$WL_DIR WAYLAND_DISPLAY=wayland-0 RUST_BACKTRACE=1 \
+      LD_LIBRARY_PATH=/usr/lib64/muvrix/lib \
+      MUVRIX_CAPTURE_WINDOW_PNG=/out/rpm-launch.png MUVRIX_CAPTURE_AND_EXIT=1 \
+      gdb -batch -ex 'run' -ex 'bt' -ex 'thread apply all bt' /usr/lib64/muvrix/muvrix 2>&1 | tail -n 80 || true
+  fi
 else
   tail -5 /tmp/app.log
 fi
