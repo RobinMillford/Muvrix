@@ -294,6 +294,7 @@ fn test_flatpak_bundle_is_ostree_and_imports() {
     .unwrap();
 
     let output = Command::new("flatpak")
+        .env_remove("LD_LIBRARY_PATH")
         .arg("build-import-bundle")
         .arg(&repo)
         .arg(&bundle)
@@ -345,6 +346,7 @@ fn test_flatpak_real_installation() {
     fs::create_dir_all(&user_dir).unwrap();
 
     let install = Command::new("flatpak")
+        .env_remove("LD_LIBRARY_PATH")
         .args(["install", "--user", "--noninteractive", "--bundle"])
         .arg(&bundle)
         .env("FLATPAK_USER_DIR", &user_dir)
@@ -357,6 +359,7 @@ fn test_flatpak_real_installation() {
     );
 
     let info = Command::new("flatpak")
+        .env_remove("LD_LIBRARY_PATH")
         .args(["info", "--user", "org.muvrix.Muvrix"])
         .env("FLATPAK_USER_DIR", &user_dir)
         .output()
@@ -366,6 +369,7 @@ fn test_flatpak_real_installation() {
     assert!(info_text.contains("org.muvrix.Muvrix"));
 
     let uninstall = Command::new("flatpak")
+        .env_remove("LD_LIBRARY_PATH")
         .args(["uninstall", "--user", "-y", "org.muvrix.Muvrix"])
         .env("FLATPAK_USER_DIR", &user_dir)
         .output()

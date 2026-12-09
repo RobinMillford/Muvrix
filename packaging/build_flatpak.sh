@@ -219,6 +219,7 @@ export SOURCE_DATE_EPOCH
 
 # flatpak/ostree parse --timestamp as an ISO-8601 instant, not a raw epoch.
 COMMIT_TIMESTAMP="$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)"
+find "$STAGING_DIR" -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} +
 
 echo "[*] Exporting application tree into OSTree archive repository (timestamp $COMMIT_TIMESTAMP)..."
 run_flatpak build-export --disable-sandbox --timestamp="$COMMIT_TIMESTAMP" \

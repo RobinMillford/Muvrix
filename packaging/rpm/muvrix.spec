@@ -18,7 +18,7 @@ Source0:        muvrix-%{version}.tar.gz
 # The private runtime (libmpv 0.42 + FFmpeg + libplacebo) is bundled under
 # /usr/lib64/muvrix/ and is not declared as a dependency. See
 # packaging/build_rpm.sh for the staged buildroot and verification flow.
-Requires:       glibc >= 2.39, mesa-libEGL, mesa-libGL, dbus-libs, openssl-libs, hicolor-icon-theme, libva, libva-drm, libva-x11
+Requires:       glibc >= 2.39, mesa-libEGL, mesa-libGL, dbus-libs, openssl-libs, libwayland-client, libwayland-cursor, libwayland-egl, libxkbcommon, libxkbcommon-x11, libX11, libXrandr, hicolor-icon-theme, libva, libva-drm, libva-x11
 
 %description
 Muvrix is a high-performance desktop media player written in Rust and

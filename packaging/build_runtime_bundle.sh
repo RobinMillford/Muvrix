@@ -95,9 +95,13 @@ fi
 #    (libX11, libasound and libSDL2 were pulling GLIBC_2.38 in), so bundling
 #    them raised the floor of the entire package above the binary's own.
 #
-# libva is excluded for the same driver-boundary reason and is listed separately
-# because the VA-API driver stack is host-owned.
-DENYLIST_PATTERNS='^(ld-linux.*|libc|libm|libmvec|libresolv|libpthread|librt|libdl|libutil|libnsl|libgcc_s|libz|libssl|libcrypto|libdbus-1|libEGL|libGL|libGLX|libGLdispatch|libOpenGL|libxkbcommon.*|libdrm|libgbm|libvulkan|libva|libva-drm|libva-x11|libva-wayland|libsystemd|libudev|libcap|libselinux|liblzma|libzstd|libgcrypt|libgpg-error|libnettle|libhogweed|libgnutls|libidn2|libtasn1|libp11-kit|libffi|libexpat|libelf|libmount|libblkid|libuuid|libattr|libacl|libX11.*|libxcb.*|libXau|libXdmcp|libXext|libXfixes|libXi|libXrandr|libXrender|libXcursor|libXScrnSaver|libXcomposite|libXdamage|libXinerama|libXtst|libasound|libpulse.*|libpipewire.*|libSDL2.*|libapparmor|libselinux)\.so'
+# libva, libwayland-* and libstdc++ are excluded for the same driver-boundary
+# reason: the VA-API and Mesa/EGL/glvnd driver stacks are host-owned. Bundling
+# Debian 12's libwayland-client/libwayland-egl breaks glvnd EGL vendor discovery
+# on newer hosts and Flatpak runtimes (`eglGetPlatformDisplay(Wayland)` fails),
+# and bundling Debian 12's older libstdc++.so.6 breaks newer hosts' Mesa/LLVM
+# DRI drivers.
+DENYLIST_PATTERNS='^(ld-linux.*|libc|libm|libmvec|libresolv|libpthread|librt|libdl|libutil|libnsl|libgcc_s|libstdc\+\+|libz|libssl|libcrypto|libdbus-1|libEGL|libGL|libGLX|libGLdispatch|libOpenGL|libwayland-.*|libxkbcommon.*|libdrm|libgbm|libvulkan|libva|libva-drm|libva-x11|libva-wayland|libsystemd|libudev|libcap|libselinux|liblzma|libzstd|libgcrypt|libgpg-error|libnettle|libhogweed|libgnutls|libidn2|libtasn1|libp11-kit|libffi|libexpat|libelf|libmount|libblkid|libuuid|libattr|libacl|libX11.*|libxcb.*|libXau|libXdmcp|libXext|libXfixes|libXi|libXrandr|libXrender|libXcursor|libXScrnSaver|libXcomposite|libXdamage|libXinerama|libXtst|libasound|libpulse.*|libpipewire.*|libSDL2.*|libapparmor|libselinux)\.so'
 
 podman run --rm -v "$REPO_ROOT:/workspace:z" -w /workspace \
     -e MPV_VERSION="$MPV_VERSION" -e MPV_URL="$MPV_URL" -e MPV_SHA256="$MPV_SHA256" \

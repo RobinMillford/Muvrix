@@ -36,13 +36,13 @@ All artifacts are verified with their native tooling before upload.
 3. Push to `main` or a `phase-*` branch with the bump commit.
 4. Wait for CI to finish.
 5. Create and push a tag `v<version>` (e.g. `v0.1.1`).
-6. On tag pushes `v*`, `packaging.yml` runs `build`, `flatpak-launch`, `reproducibility`, then `publish`.
+6. On tag pushes `v*`, `packaging.yml` runs `build`, `live-install` (for `deb`, `rpm`, `appimage`, `flatpak`), `reproducibility`, then `publish`.
 7. `publish` creates the GitHub Release with four artifacts + `SHA256SUMS`, `org.muvrix.Muvrix.flatpakref`, SBOM, licenses, signing status.
-8. Curl install then works:
+8. Curl install then works for any supported package format:
 ```sh
 curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh
 ```
-`install.sh` downloads `org.muvrix.Muvrix.flatpak` + `SHA256SUMS` from `releases/latest/download` (or `--release 0.1.1`).
+`install.sh` downloads `SHA256SUMS` and the selected package (auto-detected, or `--deb`, `--rpm`, `--appimage`, `--flatpak`) from `releases/latest/download` (or `--release 0.1.1`).
 
 ## Local release build (manual)
 

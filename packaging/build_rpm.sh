@@ -94,7 +94,7 @@ Summary:        Modern native desktop media player
 License:        LGPL-2.1-or-later
 URL:            https://github.com/RobinMillford/Muvrix
 AutoReqProv:    no
-Requires:       glibc >= 2.39, mesa-libEGL, mesa-libGL, dbus-libs, openssl-libs, libwayland-client, libwayland-egl, libxkbcommon, libxkbcommon-x11, libX11, libXrandr, libva, hicolor-icon-theme
+Requires:       glibc >= 2.39, mesa-libEGL, mesa-libGL, dbus-libs, openssl-libs, libwayland-client, libwayland-cursor, libwayland-egl, libxkbcommon, libxkbcommon-x11, libX11, libXrandr, libva, hicolor-icon-theme
 
 %description
 Muvrix is a high-performance desktop media player written in Rust and powered by libmpv.

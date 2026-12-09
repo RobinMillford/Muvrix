@@ -104,12 +104,10 @@ fn private_runtime_manifest_pins_libmpv_042_and_records_hashes() {
         manifest["libmpv"]["version"]
     );
     assert_eq!(manifest["libmpv"]["client_api"], "2.6");
+    let baseline = manifest["baseline_glibc"].as_str().unwrap_or_default();
     assert!(
-        manifest["baseline_glibc"]
-            .as_str()
-            .unwrap_or_default()
-            .starts_with("2.39"),
-        "baseline glibc must be documented"
+        baseline.starts_with("2.36") || baseline.starts_with("2.39"),
+        "baseline glibc must be documented (got: {baseline})"
     );
 
     let files = manifest["files"].as_array().expect("files array");

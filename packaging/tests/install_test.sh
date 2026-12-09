@@ -191,6 +191,75 @@ test_real_bundle_dry_run() {
   [ "$rc" -eq 0 ] && grep -q "installing from local bundle" "$d/log"
 }
 
+# 13. --deb dry-run selects deb format and prints apt install
+test_deb_flag_dry_run() {
+  local d; d=$(make_testbed with no no yes yes)
+  run "$d" --dry-run --deb
+  local rc=$?
+  [ "$rc" -eq 0 ] && grep -q "format=deb" "$d/log" && grep -q "apt install" "$d/log" && grep -q "muvrix_0.1.1_amd64.deb" "$d/log"
+}
+
+# 14. --rpm dry-run selects rpm format and prints dnf/rpm install
+test_rpm_flag_dry_run() {
+  local d; d=$(make_testbed with no no no yes)
+  cat > "$d/bin/dnf" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+  chmod +x "$d/bin/dnf"
+  run "$d" --dry-run --rpm
+  local rc=$?
+  [ "$rc" -eq 0 ] && grep -q "format=rpm" "$d/log" && grep -q "dnf install" "$d/log" && grep -q "muvrix-0.1.1-1.x86_64.rpm" "$d/log"
+}
+
+# 15. --appimage dry-run selects appimage format without requiring sudo
+test_appimage_flag_dry_run() {
+  local d; d=$(make_testbed without no yes no yes)
+  run "$d" --dry-run --appimage
+  local rc=$?
+  [ "$rc" -eq 0 ] && grep -q "format=appimage" "$d/log" && grep -q "Muvrix-0.1.1-x86_64.AppImage" "$d/log"
+}
+
+# 16. invalid --format is rejected cleanly
+test_invalid_format() {
+  local d; d=$(make_testbed with no no no no)
+  run "$d" --format bogus
+  local rc=$?
+  [ "$rc" -ne 0 ] && grep -q "unsupported --format" "$d/log"
+}
+
+# 17. auto-selects appimage on generic Linux without flatpak/apt/dnf
+test_auto_appimage_fallback() {
+  local d; d=$(make_testbed without no yes no yes)
+  run "$d" --dry-run
+  local rc=$?
+  [ "$rc" -eq 0 ] && grep -q "format=appimage" "$d/log"
+}
+
+# 18. --from-local with .AppImage installs per-user wrapper and uninstalls cleanly
+test_local_appimage_install_and_uninstall() {
+  local d; d=$(make_testbed without no yes no no)
+  cat > "$d/bin/cp" <<'EOF'
+#!/usr/bin/env bash
+/bin/cp "$@"
+EOF
+  chmod +x "$d/bin/cp"
+  local fake_ai="$d/Muvrix-0.1.1-x86_64.AppImage"
+  cat > "$fake_ai" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+  chmod +x "$fake_ai"
+  HOME="$d/home" PATH="$d/bin" sh "$INSTALLER" --from-local "$fake_ai" > "$d/log" 2>&1
+  local rc=$?
+  [ "$rc" -eq 0 ] || return 1
+  [ -x "$d/home/.local/bin/muvrix" ] || return 1
+  [ -x "$d/home/.local/lib/muvrix/Muvrix.AppImage" ] || return 1
+  [ -f "$d/home/.local/share/applications/org.muvrix.Muvrix.desktop" ] || return 1
+  HOME="$d/home" PATH="$d/bin" sh "$INSTALLER" --uninstall --appimage >> "$d/log" 2>&1 || return 1
+  [ ! -e "$d/home/.local/bin/muvrix" ] && [ ! -e "$d/home/.local/lib/muvrix/Muvrix.AppImage" ]
+}
+
 check "help" test_help
 check "version" test_version
 check "unknown option" test_unknown_option
@@ -203,6 +272,12 @@ check "system blocked without privilege" test_system_blocked
 check "apt attempt when flatpak missing" test_apt_attempt_when_flatpak_missing
 check "uninstall when not installed" test_uninstall_when_not_installed
 check "real bundle dry-run" test_real_bundle_dry_run
+check "deb flag dry-run" test_deb_flag_dry_run
+check "rpm flag dry-run" test_rpm_flag_dry_run
+check "appimage flag dry-run" test_appimage_flag_dry_run
+check "invalid format rejected" test_invalid_format
+check "auto appimage fallback" test_auto_appimage_fallback
+check "local appimage install and uninstall" test_local_appimage_install_and_uninstall
 
 printf '\npassed=%d failed=%d\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

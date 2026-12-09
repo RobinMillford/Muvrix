@@ -6,10 +6,14 @@ This guide covers all supported installation paths for Muvrix.
 
 | Method | Command | Notes |
 |---|---|---|
-| One-command | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh` | Detects host, installs Flatpak |
+| One-command (auto) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh` | Auto-selects Flatpak, `.deb`, `.rpm`, or AppImage |
+| One-command (`.deb`) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --deb` | Debian/Ubuntu |
+| One-command (`.rpm`) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --rpm` | Fedora/RHEL |
+| One-command (AppImage) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --appimage` | Any Linux x86-64 |
+| One-command (Flatpak) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --flatpak` | Sandboxed |
 | Flatpak | `flatpak install flathub org.muvrix.Muvrix` | Recommended; sandboxed |
-| DEB | `sudo dpkg -i muvrix_0.1.1_amd64.deb` | Debian/Ubuntu |
-| RPM | `sudo rpm -i muvrix-0.1.1-1.x86_64.rpm` | Fedora/RHEL |
+| DEB | `sudo apt install ./muvrix_0.1.1_amd64.deb` | Debian/Ubuntu |
+| RPM | `sudo dnf install ./muvrix-0.1.1-1.x86_64.rpm` | Fedora/RHEL |
 | AppImage | `chmod +x Muvrix-0.1.1-x86_64.AppImage && ./Muvrix-0.1.1-x86_64.AppImage` | Portable |
 | Source | See below | For contributors |
 

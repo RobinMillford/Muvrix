@@ -134,7 +134,7 @@ fi
 # libmpv2 (which would be 0.37 on Ubuntu 24.04 and crashes this build). What it
 # does need from the host is a C library new enough for the private runtime, the
 # graphics stack, D-Bus and OpenSSL.
-SHLIBS_DEPENDS="libc6 (>= 2.39), libegl1, libgl1, libdbus-1-3, libssl3 (>= 3.0.0), libwayland-client0, libwayland-egl1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxrandr2, libva2, libva-drm2, libva-x11-2"
+SHLIBS_DEPENDS="libc6 (>= 2.39), libegl1, libgl1, libdbus-1-3, libssl3 (>= 3.0.0), libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libxrandr2, libva2, libva-drm2, libva-x11-2"
 DEPENDS="$(control_field "$BINARY_STANZA" "Depends")"
 DEPENDS="${DEPENDS//\$\{shlibs:Depends\}/$SHLIBS_DEPENDS}"
 DEPENDS="${DEPENDS//\$\{misc:Depends\}/}"
@@ -175,10 +175,10 @@ fi
 } > "$STAGING_DIR/DEBIAN/control"
 chmod 644 "$STAGING_DIR/DEBIAN/control"
 
-# 5. Generate md5sums
+# 5. Generate md5sums (sorted deterministically for reproducible builds)
 (
     cd "$STAGING_DIR"
-    find usr -type f -exec md5sum {} + > DEBIAN/md5sums
+    find usr -type f | LC_ALL=C sort | xargs -d '\n' md5sum > DEBIAN/md5sums
     chmod 644 DEBIAN/md5sums
 )
 
@@ -201,11 +201,11 @@ find "$STAGING_DIR" -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} +
 build_deb() {
     local builder="$1" deb_path="$2" stage_path="$3"
     if [ "$builder" = "host" ]; then
-        dpkg-deb --build --root-owner-group "$stage_path" "$deb_path"
+        ZSTD_NBTHREADS=1 dpkg-deb -Zxz --build --root-owner-group "$stage_path" "$deb_path"
     else
         podman run --rm -v "$REPO_ROOT:/workspace:z" -w /workspace \
-            -e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" ubuntu:24.04 \
-            dpkg-deb --build --root-owner-group "$stage_path" "$deb_path"
+            -e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" -e ZSTD_NBTHREADS=1 ubuntu:24.04 \
+            dpkg-deb -Zxz --build --root-owner-group "$stage_path" "$deb_path"
     fi
 }
 

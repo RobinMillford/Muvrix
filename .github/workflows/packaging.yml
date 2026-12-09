@@ -77,10 +77,14 @@ jobs:
             docs/release/
           if-no-files-found: error
 
-  flatpak-launch:
-    name: Flatpak sandbox install and launch
+  live-install:
+    name: Live install, launch and remove (${{ matrix.format }})
     needs: build
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [ deb, rpm, appimage, flatpak ]
     steps:
       - uses: actions/checkout@v4
 
@@ -95,20 +99,21 @@ jobs:
           cp release/target/packages/* target/packages/ 2>/dev/null || cp -r release/* target/packages/
           ls -l target/packages
 
-      - name: Install Flatpak and a headless compositor
+      - name: Install container runtime, Flatpak and headless compositor
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak weston
+          sudo apt-get install -y --no-install-recommends podman flatpak weston
+          chmod +x packaging/tests/*.sh
           flatpak --version
 
-      - name: Flatpak install, launch and uninstall
-        run: bash packaging/tests/live_install_test.sh flatpak
+      - name: Live install, launch and uninstall (${{ matrix.format }})
+        run: bash packaging/tests/live_install_test.sh "${{ matrix.format }}"
 
       - name: Upload launch screenshot
         uses: actions/upload-artifact@v4
         with:
-          name: launch-evidence-flatpak
-          path: target/test-results/flatpak/
+          name: launch-evidence-${{ matrix.format }}
+          path: target/test-results/${{ matrix.format }}/
           if-no-files-found: error
 
   reproducibility:
@@ -156,7 +161,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ build, flatpak-launch, reproducibility ]
+    needs: [ build, live-install, reproducibility ]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -171,9 +176,18 @@ jobs:
 
       - name: Restore artifact layout
         run: |
+          set -euo pipefail
           mkdir -p target/packages docs/release
-          cp release/target/packages/* target/packages/ 2>/dev/null || true
-          cp release/docs/release/* docs/release/ 2>/dev/null || true
+          if [ -d release/target/packages ]; then
+            cp release/target/packages/* target/packages/
+          else
+            cp release/* target/packages/ 2>/dev/null || true
+          fi
+          if [ -d release/docs/release ]; then
+            cp release/docs/release/* docs/release/
+          fi
+          test -f target/packages/SHA256SUMS
+          ls -lh target/packages docs/release
 
       - name: Create GitHub Release
         env:
@@ -181,9 +195,29 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          files=(target/packages/* docs/release/*)
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Muvrix $GITHUB_REF_NAME" \
-            --notes "Muvrix $GITHUB_REF_NAME release. Install with curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh. SHA256SUMS is included." \
-            "${files[@]}"
+          files=()
+          for f in target/packages/* docs/release/*; do
+            [ -f "$f" ] && files+=("$f")
+          done
+          NOTES=$(cat <<EOF
+          Muvrix $GITHUB_REF_NAME release.
+
+          Install (auto-detects distro, or pass \`--deb\` / \`--rpm\` / \`--appimage\` / \`--flatpak\`):
+          \`\`\`sh
+          curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh
+          \`\`\`
+          All artifacts are verified against \`SHA256SUMS\`.
+          EOF
+          )
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber \
+              "${files[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Muvrix $GITHUB_REF_NAME" \
+              --notes "$NOTES" \
+              "${files[@]}"
+          fi

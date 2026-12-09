@@ -57,7 +57,8 @@ for f in "${FILES[@]}"; do
         | grep -oE 'GLIBC_[0-9]+\.[0-9]+' \
         | sed 's/GLIBC_//' \
         | sort -uV \
-        | tail -1
+        | tail -1 \
+        || true
     )"
     [ -n "$maxreq" ] || continue
 

@@ -237,7 +237,6 @@ fi
 if command -v gpg >/dev/null 2>&1 || [ -n "${MUVRIX_SIGNING_KEY:-}" ]; then
     echo "[*] Step 13: Signing release manifest (pending when no key is configured)..."
     bash packaging/sign_release.sh target/packages
-    cp target/packages/SIGNING_STATUS target/packages/SIGNING_STATUS 2>/dev/null || true
 fi
 
 echo "[*] Step 14: Verifying the release directory..."

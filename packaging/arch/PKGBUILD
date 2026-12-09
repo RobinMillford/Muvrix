@@ -29,7 +29,7 @@ pkgrel=1
 pkgdesc="Native Linux desktop media player powered by libmpv"
 arch=('x86_64' 'aarch64')
 url="https://github.com/RobinMillford/Muvrix"
-license=('GPL-3.0-or-later')
+license=('LGPL-2.1-or-later')
 depends=(
     'gcc-libs'
     'glibc'

@@ -114,7 +114,7 @@ set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null 2>&1
 apt-get install -y -qq --no-install-recommends weston libgl1-mesa-dri libegl1 libgl1 \
-    libdbus-1-3 libssl3 libwayland-client0 libwayland-egl1 libxkbcommon0 libxkbcommon-x11-0 \
+    libdbus-1-3 libssl3 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libxkbcommon-x11-0 \
     libwayland-server0 libdrm2 libxrandr2 >/dev/null 2>&1
 echo '[*] Host libmpv present?' \$(ldconfig -p | grep -c 'libmpv' || true)
 cp '/workspace/target/packages/$(basename "$APPIMAGE")' /tmp/muvrix.AppImage

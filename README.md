@@ -172,7 +172,25 @@ Hardware acceleration is **only** qualified on Intel VA-API on Linux. Other driv
 curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh
 ```
 
-This detects your distribution, package manager, and whether Flatpak is present, then installs the Flatpak build of Muvrix — or offers a native package where available. See [`install.sh`](install.sh) for the full, readable source, and [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for the detailed guide.
+This detects your distribution, package manager, and whether Flatpak is present, verifies `SHA256SUMS`, and installs the best matching package (Flatpak if present, otherwise `.deb` on Debian/Ubuntu, `.rpm` on Fedora/RHEL, or AppImage on other Linux x86-64 distributions).
+
+To explicitly choose your desired package format:
+
+```sh
+# Debian / Ubuntu (.deb)
+curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --deb
+
+# Fedora / RHEL (.rpm)
+curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --rpm
+
+# Portable AppImage (any Linux x86-64)
+curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --appimage
+
+# Flatpak bundle
+curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --flatpak
+```
+
+See [`install.sh`](install.sh) for the full, readable source, and [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for the detailed guide.
 
 Muvrix data (`~/.var/app/org.muvrix.Muvrix/`) is never touched by the installer.
 
