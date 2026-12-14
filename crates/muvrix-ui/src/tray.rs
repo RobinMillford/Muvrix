@@ -533,7 +533,7 @@ mod windows_tray {
                     }
                     worker_hwnd.store(hwnd.0 as isize, Ordering::Release);
 
-                    let icon = LoadIconW(hinst_param, PCWSTR(1 as *const u16))
+                    let icon = LoadIconW(hinst_param, PCWSTR(std::ptr::without_provenance(1)))
                         .or_else(|_| LoadIconW(None, IDI_APPLICATION))
                         .unwrap_or_default();
 

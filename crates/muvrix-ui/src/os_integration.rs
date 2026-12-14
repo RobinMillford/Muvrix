@@ -19,6 +19,7 @@ use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
 pub const MPRIS_PATH: &str = "/org/mpris/MediaPlayer2";
 pub const MPRIS_NAME: &str = "org.mpris.MediaPlayer2.muvrix";
+#[cfg(target_os = "linux")]
 const TRACK_ID: &str = "/org/muvrix/track";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -290,8 +291,6 @@ pub struct MediaSession {
     worker: Option<std::thread::JoinHandle<()>>,
     #[cfg(target_os = "windows")]
     wake_hwnd: Arc<std::sync::atomic::AtomicIsize>,
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-    worker: Option<()>,
 }
 
 #[cfg(target_os = "linux")]
@@ -903,7 +902,6 @@ impl MediaSession {
         Some(Self {
             shared,
             stop: Arc::new(AtomicBool::new(false)),
-            worker: None,
         })
     }
 
@@ -945,7 +943,6 @@ impl MediaSession {
         Some(Self {
             shared,
             stop: Arc::new(AtomicBool::new(false)),
-            worker: None,
         })
     }
 
