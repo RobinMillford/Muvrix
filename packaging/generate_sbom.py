@@ -187,9 +187,9 @@ def main() -> int:
         "metadata": {
             "component": {
                 "type": "application",
-                "bom-ref": "pkg:generic/muvrix@0.1.2",
+                "bom-ref": "pkg:generic/muvrix@0.1.3",
                 "name": "muvrix",
-                "version": "0.1.2",
+                "version": "0.1.3",
                 "description": "Native desktop media player built in Rust on libmpv 0.42 (client API 2.6)",
                 "licenses": [{"license": {"id": "LGPL-2.1-or-later"}}],
             },

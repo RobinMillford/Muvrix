@@ -117,7 +117,7 @@ pub fn download_managed_ytdlp(bin_dir: &Path) -> Result<PathBuf, String> {
     let asset = ytdlp_release_asset_name();
     let url = format!("https://github.com/yt-dlp/yt-dlp/releases/latest/download/{asset}");
     let resp = ureq::get(&url)
-        .set("User-Agent", "Muvrix v0.1.2")
+        .set("User-Agent", "Muvrix v0.1.3")
         .call()
         .map_err(|e| format!("Failed downloading yt-dlp from GitHub: {e}"))?;
 

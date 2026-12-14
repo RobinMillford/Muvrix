@@ -170,7 +170,7 @@ fn search_opensubtitles_v1(
     let resp = execute_with_rate_limit_retry("OpenSubtitles v1 search failed", || {
         ureq::get(&url)
             .set("Api-Key", api_key)
-            .set("User-Agent", "Muvrix v0.1.2")
+            .set("User-Agent", "Muvrix v0.1.3")
             .set("Accept", "application/json")
             .set("Accept-Encoding", "identity")
             .call()
@@ -316,7 +316,7 @@ pub fn download_subtitle(
             execute_with_rate_limit_retry("Failed requesting OpenSubtitles download link", || {
                 ureq::post("https://api.opensubtitles.com/api/v1/download")
                     .set("Api-Key", key)
-                    .set("User-Agent", "Muvrix v0.1.2")
+                    .set("User-Agent", "Muvrix v0.1.3")
                     .set("Accept", "application/json")
                     .set("Accept-Encoding", "identity")
                     .set("Content-Type", "application/json")
@@ -336,7 +336,7 @@ pub fn download_subtitle(
 
     let resp = execute_with_rate_limit_retry("Subtitle download failed", || {
         ureq::get(&direct_url)
-            .set("User-Agent", "Muvrix v0.1.2")
+            .set("User-Agent", "Muvrix v0.1.3")
             .set("Accept-Encoding", "identity")
             .call()
             .map_err(Box::new)

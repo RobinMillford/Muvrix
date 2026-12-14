@@ -27,7 +27,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $Repo = "RobinMillford/Muvrix"
-$InstallerVersion = "0.1.2"
+$InstallerVersion = "0.1.3"
 $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\Muvrix"
 $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
 $ShortcutPath = Join-Path $StartMenuDir "Muvrix.lnk"
@@ -41,7 +41,7 @@ Usage:
   powershell -ExecutionPolicy Bypass -File install.ps1 [OPTIONS]
 
 Options:
-  -Release <ver>     Install a specific release version (e.g. 0.1.2)
+  -Release <ver>     Install a specific release version (e.g. 0.1.3)
   -FromLocal <path>  Install from a local .zip or release directory
   -Uninstall         Remove installed Muvrix files (preserves user data)
   -DryRun            Print actions without modifying the system

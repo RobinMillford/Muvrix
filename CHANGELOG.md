@@ -2,6 +2,20 @@
 
 All notable changes to Muvrix are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## 0.1.3 — 2026-12-14
+
+### Added
+- Native Windows (`Shell_NotifyIconW` tray menu, WinRT SMTC media controls, `SetThreadExecutionState` sleep inhibition, capture device discovery, portable `.zip` release + `install.ps1`) and macOS (`NSStatusBar` tray menu, `MPNowPlayingInfoCenter`/`MPRemoteCommandCenter`, `caffeinate`, capture device discovery, `.app` bundle tarball release + `install.sh --macos`).
+- Linux `com.canonical.dbusmenu` StatusNotifierItem right-click menu actions and signals.
+- Chromecast mDNS discovery and CASTV2 TLS playback alongside DLNA/UPnP rendering, plus `LocalMediaCastServer` HTTP range streaming for local disk files.
+- Persistent `libmpv` software-render `SeekPreviewWorker` for seekbar hover thumbnail previews, and in-process `libmpv` A-B clip export fallback when `ffmpeg` is unavailable.
+- Guided `yt-dlp` auto-resolution/managed installation and hardened OpenSubtitles search/download with gzip decompression and HTTP `429` retry handling.
+- Separate discrete mouse-wheel vs. smooth trackpad gesture handling and configurable wheel bindings.
+
+### Changed
+- Added automatic FFmpeg `stereotools` headphone crossfeed fallback when `libbs2b` is absent and enabled `libbs2b` in the Linux private runtime bundle recipe.
+- Stripped preinstalled `packages.microsoft.com` apt sources in Ubuntu CI/packaging runners so third-party apt 403 errors do not block release builds.
+
 ## 0.1.2 — 2026-12-09
 
 ### Changed

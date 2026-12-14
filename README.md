@@ -3,7 +3,7 @@
 
   <h1>Muvrix</h1>
 
-  <p><strong>A beautiful, powerful desktop media player for Linux</strong></p>
+  <p><strong>A fast, native desktop media player for Linux, macOS, and Windows</strong></p>
 
   <p>
     <a href="https://github.com/RobinMillford/Muvrix/releases"><img src="https://img.shields.io/github/v/release/RobinMillford/Muvrix?display_name=tag&style=flat-square&color=C8EE75" alt="Latest release" /></a>
@@ -11,7 +11,7 @@
     <a href="https://github.com/RobinMillford/Muvrix/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RobinMillford/Muvrix/ci.yml?branch=main&label=CI&style=flat-square" alt="CI status" /></a>
     <a href="https://github.com/RobinMillford/Muvrix/actions/workflows/packaging.yml"><img src="https://img.shields.io/github/actions/workflow/status/RobinMillford/Muvrix/packaging.yml?branch=main&label=packaging&style=flat-square" alt="Packaging CI" /></a>
     <a href="docs/BUILDING.md"><img src="https://img.shields.io/badge/Built%20with%20Rust%20%E2%80%94%20stable-orange?style=flat-square" alt="Rust" /></a>
-    <a href="https://github.com/RobinMillford/Muvrix"><img src="https://img.shields.io/badge/Platform-Linux%20(Wayland)-blue?style=flat-square" alt="Platform" /></a>
+    <a href="#supported-platforms"><img src="https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-blue?style=flat-square" alt="Platforms: Linux, macOS, Windows" /></a>
   </p>
 </div>
 
@@ -31,8 +31,8 @@ Muvrix's architecture separates concerns into four audited crates — a hand-wri
 
 |  |  |  |
 |---|---|---|
-| **4K / HDR**<br />HEVC Main10, HDR10, PQ transfer, BT.2020 primaries, 10-bit presentation<br />Verified on Intel VA-API | **Fast by default**<br />Frames presented by the compositor's own cadence — no vsync fighting, no dropped frames<br />`report_swap` acknowledges frames only after the compositor shows them | **Lean**<br />Zero blocking round trips into the engine on the render path<br />Audio DSP tuned for hardware decode headroom |
-| **Cross-format**<br />HEVC, VP9, AV1, H.264, MP4, MKV, MOV, WebM | **Rich UI**<br />Queue, watch history, SQLite FTS5 search, subtitle offset, chapters<br />MPRIS2 integration, sleep inhibition | **Open**<br />LGPL-2.1-or-later — fork it, audit it, ship it<br />No telemetry |
+| **4K / HDR**<br />HEVC Main10, HDR10, PQ transfer, BT.2020 primaries, 10-bit presentation<br />Verified on Linux Intel VA-API | **Fast by default**<br />Compositor-paced frames on Wayland and zero blocking render round trips<br />Persistent seekbar thumbnail worker | **Cross-platform OS integration**<br />Linux MPRIS2 & D-Bus tray, macOS `MPNowPlayingInfoCenter` & menu bar, Windows SMTC & system tray |
+| **Network & Casting**<br />SFTP, SMB, WebDAV, NFS, Jellyfin, Plex, HTTP/HLS, Chromecast & DLNA/UPnP casting | **Rich UI & Audio DSP**<br />SQLite FTS5 catalog, Smart Collections, Synced Lyrics, 10-band EQ, AutoEq & Bauer crossfeed | **Open**<br />LGPL-2.1-or-later — fork it, audit it, ship it<br />No telemetry |
 
 </div>
 
@@ -50,9 +50,10 @@ Muvrix's architecture separates concerns into four audited crates — a hand-wri
 - [Supported platforms](#supported-platforms)
 - [System requirements](#system-requirements)
 - [Installation](#installation)
-  - [One-command install](#one-command-install)
-  - [Flatpak (recommended)](#flatpak-recommended)
-  - [DEB / RPM / AppImage](#deb--rpm--appimage)
+  - [One-command install](#one-command-install-linux-macos--windows)
+  - [Linux (Flatpak, DEB, RPM, AppImage)](#flatpak-recommended)
+  - [macOS (.app bundle)](#macos)
+  - [Windows (portable zip)](#windows)
   - [From source](#from-source)
 - [Hardware acceleration](#hardware-acceleration)
 - [HDR playback](#hdr-playback)
@@ -80,45 +81,52 @@ Video playback on the desktop is usually a trade-off between correctness and lat
 - **Genuine HDR.** The HDR path is opt-in at the OS level and end-to-end where supported (10-bit surface, PQ transfer function, BT.2020 primaries). Not an approximation, not a tone-map guess — a verified output path.
 - **Deterministic builds.** Every release artifact is built from pinned sources against a known toolchain, inside throwaway containers, with checksums recorded and verified.
 
-Muvrix is a fresh start designed for modern Linux desktops. It is not a fork of anything; the engine is a pinned upstream libmpv build used as a library, not a runtime download.
+Muvrix is a fresh start built in Rust for modern **Linux, macOS, and Windows** desktops. On Linux, it delivers a runtime-qualified 10-bit Wayland VA-API/HDR10 pipeline; on macOS and Windows, it pairs the same libmpv playback engine and egui interface with native media sessions, tray menus, sleep inhibition, and standalone release bundles.
 
 ---
 
 ## Features
 
 **Playback**
-- Native transport controls with full-screen, click-to-toggle, and double-click fullscreen
-- Interactive timeline with hover tooltips, chapter markers, and drag-scrubbing without mid-drag seeking
-- A/B loop points, playback-speed presets (0.25×–2×), instant 1.0× reset
-- Per-track audio and subtitle switching, external subtitle loading, subtitle delay tuning
-- Gapless playlist queues with shuffle and smart weighted ordering
-- Watch history and resume-position persistence
-- Chapter navigation and chapter bookmarks
+- Native transport controls with fullscreen, mini-player mode, click-to-toggle, double-click fullscreen, drag-and-drop loading, center-screen feedback overlays, and "Up Next" queue transitions
+- Interactive timeline with persistent `libmpv` software-rendered hover thumbnail previews, chapter markers, and drag-scrubbing without mid-drag seeking
+- A/B loop points and lossless A-B clip export (via `ffmpeg` or an in-process `libmpv` fallback when `ffmpeg` is not installed)
+- Playback-speed presets (0.25×–2×), instant 1.0× reset, and frame stepping
+- Distinct mouse-wheel actions vs. smooth trackpad scroll/pinch gestures with configurable bindings
+- Per-track audio and subtitle switching, external subtitle loading, online subtitle search & download (OpenSubtitles API + public fallback), and subtitle delay/styling
+- Gapless playlist queues with shuffle, smart weighted ordering, and M3U/PLS/XSPF playlist import/export
+- Watch history, resume-position persistence, and chapter navigation/bookmarks
 
 **Audio**
 - 10-band parametric equalizer (peaking/low-shelf/high-shelf) plus AutoEq profile import
 - 32-band real-time spectrum visualizer
-- Bauer crossfeed, dynamics compressor
-- EBU R128 loudness normalisation (`loudnorm`) with a pre-flight headroom check
+- Bauer stereophonic-to-binaural headphone crossfeed (`bs2b`, with automatic FFmpeg `stereotools` fallback) and dynamics compressor
+- EBU R128 loudness normalization (`loudnorm`) with pre-flight headroom check
 
 **Video**
 - Anime4K v4.0.1 GLSL shader pipeline (upscaling, restoration, denoising presets)
-- Hardware tone mapping where the driver supports it
+- Per-file brightness, contrast, saturation, and gamma adjustments
+- Hardware tone mapping and 10-bit HDR10/PQ output where supported
 - Hardware and software decode paths with an automatic fallback ladder
-- Screenshot capture and clip snapshot
+- Screenshot capture and A-B clip export
 
-**Organisation**
-- SQLite FTS5 search over the embedded media catalog
-- Background directory scanner and metadata enrichment
-- Smart playlists, queue management, playlist import/export (M3U, M3U8, etc.)
-- Gapless playback and cross-format queues
+**Library, Browser & Lyrics**
+- SQLite FTS5 search over the embedded media catalog with background directory scanner and metadata enrichment
+- Smart Collections rule builder, Batch Metadata Editor, and Library Integrity Scanner & Cleanup (missing-file discovery and relinking)
+- Integrated file browser covering local folders and mounted remote shares
+- Synchronized Lyrics Studio for `.lrc` and embedded lyrics with seek-on-click timeline tracking
 
-**Desktop integration**
-- MPRIS2 (media controls from GNOME/KDE, lock screen, headphones)
-- Screen-saver and sleep inhibition during playback
-- Native file dialogs
-- Window icon and taskbar integration via Wayland app-id
-- Letterbox-preserving viewport scaling
+**Network, Streaming & Casting**
+- Network streaming and remote libraries: HTTP/HTTPS/HLS, SFTP, SMB, WebDAV, NFS, Jellyfin, and Plex with OS keyring credential storage
+- Web video URL resolution via `yt-dlp` (with managed auto-resolution and guided install)
+- Cast playback to **Chromecast** (mDNS + CASTV2 TLS) and **DLNA/UPnP** renderers, with a built-in HTTP range-streaming server (`LocalMediaCastServer`) for local files
+- Optical disc (`dvd://` / `bd://`) and capture device discovery across Linux (V4L2), Windows (`dshow`), and macOS (`avfoundation`)
+
+**Desktop integration (Linux, macOS & Windows)**
+- **Linux:** MPRIS2 desktop/lock-screen controls, `org.kde.StatusNotifierItem` + `com.canonical.dbusmenu` tray menu, XDG paths & portals, Wayland app-id, D-Bus sleep/screensaver inhibition
+- **macOS:** `MPNowPlayingInfoCenter` & `MPRemoteCommandCenter` media keys, native `NSStatusBar` tray menu, `caffeinate` sleep inhibition
+- **Windows:** WinRT `SystemMediaTransportControls` (SMTC), `Shell_NotifyIconW` system tray menu, `SetThreadExecutionState` sleep inhibition
+- Themes (`Obsidian`, `Dark`, `Amoled`, `Light`), custom accent colors, settings profiles, backup/restore, and built-in JSON config editor
 
 **Engineering**
 - Deterministic, pinned builds with reproducible checksums
@@ -145,22 +153,22 @@ Suggested placeholder (replace with real captures):
 
 | Platform | Status | Notes |
 |---|---|---|
-| Linux — Wayland (GNOME) | **Primary, verified** | End-to-end HDR presentation, VA-API hardware decode, full-screen UX |
-| Linux — X11 | **Supported, not runtime-qualified** | Same code path; not runtime-qualified on this machine |
-| macOS (Apple Silicon / Intel) | **Build-verified** | Engine builds; presentation path not yet qualified |
-| Windows 10/11 (x86-64) | **Build-verified** | Engine builds; presentation path not yet qualified |
+| Linux — Wayland (`x86_64`) | **Primary, verified** | End-to-end HDR10/PQ, VA-API decode, MPRIS2, SNI + dbusmenu tray, Flatpak/DEB/RPM/AppImage live-tested |
+| Linux — X11 (`x86_64`) | **Supported** | Same binary & engine path (Wayland fallback) |
+| macOS (Apple Silicon `arm64`) | **Supported, CI-packaged** | Portable `.app` bundle (`Muvrix-0.1.3-macos-arm64.tar.gz`) with `NSStatusBar` tray, MediaPlayer controls, `caffeinate` |
+| Windows 10/11 (`x86_64` MSVC) | **Supported, CI-packaged** | Portable archive (`muvrix-0.1.3-windows-x86_64.zip`) with `Shell_NotifyIconW` tray, WinRT SMTC, `SetThreadExecutionState` |
 
-Hardware acceleration is **only** qualified on Intel VA-API on Linux. Other drivers may work; treat them as experimental until qualified.
+Linux Intel VA-API (with Wayland `wp_color_manager_v1` HDR) is hardware-verified in live sessions. macOS and Windows targets are compile-checked, clippy-checked, and packaged on GitHub Actions runners (`macos-15` and `windows-latest`), though not locally hardware-rendered yet.
 
 ---
 
 ## System requirements
 
-- **OS:** Linux (Wayland recommended). Kernel with Wayland ≥ 1.23 and a compositor that supports `wp_image_description_v1`/`wp_color_manager_v1` for HDR output, or any Mesa/Mutter-based display stack.
-- **CPU:** Any x86-64 with a working OpenGL ES 3 driver. Hardware decode additionally needs a working VA-API driver for your GPU (Intel are the only ones runtime-verified).
-- **Memory:** 2 GB RAM minimum; 4 GB+ for 4K HDR workflows.
-- **Disk:** ~300 MB installed; more for SD/HEVC content caches.
-- **HDR:** A compositor that advertises `wp_color_manager_v1` with PQ/BT.2020 features (Mutter ≥ 47 / KWin ≥ 6 on capable hardware) for true HDR output. Without it, Muvrix falls back to SDR tone-mapping.
+- **Linux:** Kernel/Wayland ≥ 1.23 (or X11) with OpenGL ES 3 / Mesa/GPU driver (`wp_color_manager_v1` via Mutter ≥ 47 or KWin ≥ 6 for HDR10). Flatpak, DEB, RPM, and AppImage releases bundle libmpv 0.42.0 + FFmpeg + libplacebo privately.
+- **macOS:** macOS 13+ on Apple Silicon (`arm64`; or Intel when built from source). Release `.tar.gz` bundles `Muvrix.app` with `libmpv` and its dylib closure.
+- **Windows:** Windows 10/11 (64-bit x86-64). Release `.zip` bundles `muvrix.exe`, `libmpv-2.dll`, shaders, and runtime dependencies.
+- **Memory & Disk:** 2 GB RAM minimum (4 GB+ recommended for 4K HDR); ~300 MB disk space.
+- **Optional external tools:** `yt-dlp` for web video URL extraction (can be resolved or downloaded from Settings) and `ffmpeg` for zero-reencode stream copy trimming (falls back to in-process `libmpv` export if absent).
 
 ---
 
@@ -241,6 +249,22 @@ less install.sh
 sh install.sh
 ```
 
+### macOS
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh
+```
+
+Or download `Muvrix-0.1.3-macos-arm64.tar.gz` from [the releases page](https://github.com/RobinMillford/Muvrix/releases), verify against `SHA256SUMS`, and drag `Muvrix.app` into `/Applications` or `~/Applications`.
+
+### Windows
+
+```powershell
+irm https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.ps1 | iex
+```
+
+Or download `muvrix-0.1.3-windows-x86_64.zip` from [the releases page](https://github.com/RobinMillford/Muvrix/releases), verify its SHA-256 hash against `SHA256SUMS`, extract it, and run `muvrix.exe`. `install.ps1` installs into `%LOCALAPPDATA%\Programs\Muvrix`, adds a Start Menu shortcut, and updates user `PATH`.
+
 ### From source
 
 ```sh
@@ -315,7 +339,13 @@ The authoritative list lives in the in-app shortcuts modal (`F1`).
 
 ## Configuration
 
-Muvrix stores user configuration under `~/.config/muvrix/` (native) and `~/.var/app/org.muvrix.Muvrix/config/muvrix/` (Flatpak). Notable keys:
+Muvrix stores user configuration and its SQLite database in platform-native locations:
+- **Linux (native):** `~/.config/muvrix/` and `~/.local/share/muvrix/`
+- **Linux (Flatpak):** `~/.var/app/org.muvrix.Muvrix/config/muvrix/`
+- **macOS:** `~/Library/Application Support/muvrix/`
+- **Windows:** `%APPDATA%\muvrix\`
+
+Notable keys in `settings.json`:
 
 | Key | Default | Notes |
 |---|---|---|
@@ -390,7 +420,12 @@ Test coverage spans the workspace (currently ~310 tests), including an embedded 
 
 ## Packaging and releases
 
-Every release is built from the exact tag, inside a clean Ubuntu 24.04 container, with the same pinned runtime bundle used in development. The pipeline (`.github/workflows/packaging.yml`) builds the Flatpak (primary), DEB, RPM, and AppImage, verifies each with its native tooling, and generates `SHA256SUMS`, an SBOM (`docs/release/sbom.cdx.json`), and a release manifest. Artifacts are checksummed before publishing.
+Every release is built from the exact tag via `.github/workflows/packaging.yml` across clean Ubuntu 24.04, macOS (`macos-15`), and Windows (`windows-latest`) runners:
+
+- **Linux:** Flatpak (`org.muvrix.Muvrix.flatpak` + `.flatpakref`), DEB (`muvrix_0.1.3_amd64.deb`), RPM (`muvrix-0.1.3-1.x86_64.rpm`), and AppImage (`Muvrix-0.1.3-x86_64.AppImage`), built with the pinned private runtime and live-install tested in headless Weston/containers
+- **macOS:** `Muvrix-0.1.3-macos-arm64.tar.gz` (`Muvrix.app` bundle with Homebrew `libmpv` dylib closure)
+- **Windows:** `muvrix-0.1.3-windows-x86_64.zip` (portable MSVC binary + `libmpv-2.dll` + shaders)
+- **Supply chain:** Combined `SHA256SUMS`, CycloneDX SBOM (`docs/release/sbom.cdx.json`), and dependency license inventory (`docs/release/licenses.md`)
 
 Release signing is wired in when a GPG key is available (`MUVRIX_SIGNING_KEY_FILE`); otherwise it records `SIGNING_STATUS: PENDING`. See [docs/RELEASING.md](docs/RELEASING.md) for the full release procedure.
 

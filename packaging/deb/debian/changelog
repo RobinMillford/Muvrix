@@ -1,3 +1,12 @@
+muvrix (0.1.3-1) unstable; urgency=medium
+
+  * Release v0.1.3: Windows & macOS desktop integrations and release packaging,
+    Chromecast & LocalMediaCastServer casting, D-Bus menu tray actions,
+    persistent seekbar thumbnails, in-process clip export fallback, and
+    crossfeed stereotools fallback.
+
+ -- Muvrix Desktop Team <dev@muvrix.org>  Mon, 14 Dec 2026 12:00:00 +0000
+
 muvrix (0.1.2-1) unstable; urgency=medium
 
   * Release v0.1.2: Linux private runtime Wayland/libstdc++ fixes,

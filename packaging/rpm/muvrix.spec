@@ -8,7 +8,7 @@
 # License: LGPL-2.1-or-later
 
 Name:           muvrix
-Version:        0.1.2
+Version:        0.1.3
 Release:        1%{?dist}
 Summary:        Modern native desktop media player
 License:        LGPL-2.1-or-later
@@ -29,6 +29,9 @@ playback, network streaming with auto-reconnect, and full D-Bus MPRIS v2
 integration.
 
 %changelog
+* Mon Dec 14 2026 Muvrix Desktop Team <dev@muvrix.org> - 0.1.3-1
+- Cross-platform tray/media integrations, Chromecast & local file casting, persistent seekbar previews, and libbs2b runtime support.
+
 * Wed Dec 09 2026 Muvrix Desktop Team <dev@muvrix.org> - 0.1.2-1
 - Linux private runtime Wayland/libstdc++ compatibility fixes and multi-distro packaging.
 

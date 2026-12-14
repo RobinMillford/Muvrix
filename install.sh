@@ -24,7 +24,7 @@ set -eu
 PROGNAME="install.sh"
 MUVRIX_REPO="RobinMillford/Muvrix"
 MUVRIX_APPID="org.muvrix.Muvrix"
-INSTALLER_VERSION="0.1.2"
+INSTALLER_VERSION="0.1.3"
 
 MODE="install"
 DRY_RUN=0
@@ -58,7 +58,7 @@ Options:
       --system        Install system-wide (requires administrator privileges)
       --user          Install per-user (default for Flatpak and AppImage)
       --uninstall     Remove installed Muvrix package (preserves user data)
-      --release X     Install a specific release version (e.g. --release 0.1.2)
+      --release X     Install a specific release version (e.g. --release 0.1.3)
       --from-local P  Install from a local package (.flatpak/.deb/.rpm/.AppImage)
                       or from a release directory
 
@@ -107,7 +107,7 @@ while [ $# -gt 0 ]; do
     --windows) FORMAT="windows" ;;
     --uninstall) MODE="uninstall" ;;
     --release)
-      [ $# -ge 2 ] || die "--release requires a version argument (e.g. 0.1.2)"
+      [ $# -ge 2 ] || die "--release requires a version argument (e.g. 0.1.3)"
       VERSION_PIN="$2"; shift ;;
     --release=*) VERSION_PIN="${1#--release=}" ;;
     --from-local)
