@@ -1201,7 +1201,9 @@ impl MuvrixApp {
                             point_dy,
                             self.mouse_bindings.trackpad_swipe_track,
                             self.trackpad_last_swipe_at
-                                .map(|t| now.duration_since(t) > std::time::Duration::from_millis(320))
+                                .map(|t| {
+                                    now.duration_since(t) > std::time::Duration::from_millis(320)
+                                })
                                 .unwrap_or(true),
                         ) {
                             TrackpadGestureOutput::SwipeNext => {

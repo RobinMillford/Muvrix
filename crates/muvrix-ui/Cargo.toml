@@ -67,12 +67,15 @@ objc2-foundation = { version = "0.3", features = [
 ] }
 objc2-app-kit = { version = "0.3", features = [
     "NSApplication",
+    "NSButton",
+    "NSControl",
     "NSImage",
     "NSMenu",
     "NSMenuItem",
     "NSStatusBar",
     "NSStatusBarButton",
     "NSStatusItem",
+    "NSView",
 ] }
 block2 = "0.6"
 dispatch2 = "0.3"

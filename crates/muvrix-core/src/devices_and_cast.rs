@@ -157,7 +157,11 @@ pub(crate) fn parse_ffmpeg_dshow_devices(stderr: &str) -> Vec<DetectedMediaDevic
         if let Some(first_q) = line.find('"') {
             if let Some(rel_end) = line[first_q + 1..].find('"') {
                 let name = line[first_q + 1..first_q + 1 + rel_end].trim();
-                if !name.is_empty() && !devices.iter().any(|d: &DetectedMediaDevice| d.label.contains(name)) {
+                if !name.is_empty()
+                    && !devices
+                        .iter()
+                        .any(|d: &DetectedMediaDevice| d.label.contains(name))
+                {
                     devices.push(DetectedMediaDevice {
                         kind: MediaDeviceKind::CaptureDevice,
                         label: format!("Capture: {name}"),
@@ -173,7 +177,15 @@ pub(crate) fn parse_ffmpeg_dshow_devices(stderr: &str) -> Vec<DetectedMediaDevic
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn detect_windows_capture_devices() -> Vec<DetectedMediaDevice> {
     if let Ok(out) = std::process::Command::new("ffmpeg")
-        .args(["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"])
+        .args([
+            "-hide_banner",
+            "-list_devices",
+            "true",
+            "-f",
+            "dshow",
+            "-i",
+            "dummy",
+        ])
         .output()
     {
         let parsed = parse_ffmpeg_dshow_devices(&String::from_utf8_lossy(&out.stderr));
@@ -265,8 +277,7 @@ impl LocalMediaCastServer {
             .local_addr()
             .map_err(|e| format!("Failed querying local listener address: {e}"))?;
 
-        let lan_ip = resolve_lan_ip_for_peer(peer_url)
-            .unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
+        let lan_ip = resolve_lan_ip_for_peer(peer_url).unwrap_or(IpAddr::V4(Ipv4Addr::LOCALHOST));
         let encoded_name = file_path
             .file_name()
             .and_then(|n| n.to_str())
@@ -449,7 +460,9 @@ pub fn discover_cast_renderers(timeout_ms: u64) -> Result<Vec<CastRenderer>, Str
     match cast_handle.join() {
         Ok(Ok(list)) => {
             for item in list {
-                if !combined.iter().any(|existing: &CastRenderer| existing.location == item.location)
+                if !combined
+                    .iter()
+                    .any(|existing: &CastRenderer| existing.location == item.location)
                 {
                     combined.push(item);
                 }
@@ -763,8 +776,7 @@ pub fn parse_mdns_googlecast_packet(pkt: &[u8], fallback_ip: Option<IpAddr>) -> 
 
 /// Discovers Chromecast receivers on the LAN via mDNS `_googlecast._tcp.local`.
 pub fn discover_chromecast_renderers(timeout_ms: u64) -> Result<Vec<CastRenderer>, String> {
-    let socket =
-        UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("mDNS UDP bind failed: {e}"))?;
+    let socket = UdpSocket::bind("0.0.0.0:0").map_err(|e| format!("mDNS UDP bind failed: {e}"))?;
     let _ = socket.set_read_timeout(Some(Duration::from_millis(250)));
 
     let query = build_mdns_ptr_query("_googlecast._tcp.local");
@@ -1144,8 +1156,9 @@ pub fn cast_url_to_chromecast(
         }
     }
 
-    let transport_id = transport_id
-        .ok_or_else(|| "Chromecast Default Media Receiver did not return transportId".to_string())?;
+    let transport_id = transport_id.ok_or_else(|| {
+        "Chromecast Default Media Receiver did not return transportId".to_string()
+    })?;
 
     send_cast_msg(
         &mut stream,

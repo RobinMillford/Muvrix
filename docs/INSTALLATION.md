@@ -6,7 +6,10 @@ This guide covers all supported installation paths for Muvrix.
 
 | Method | Command | Notes |
 |---|---|---|
-| One-command (auto) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh` | Auto-selects Flatpak, `.deb`, `.rpm`, or AppImage |
+| One-command (Linux / macOS auto) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh` | Auto-selects macOS `.app` or Linux Flatpak / `.deb` / `.rpm` / AppImage |
+| One-command (Windows PowerShell) | `irm https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.ps1 \| iex` | Installs to `%LOCALAPPDATA%\Programs\Muvrix` + Start Menu |
+| One-command (Windows `curl.exe`) | `curl.exe -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.ps1 -o install.ps1 && powershell -ExecutionPolicy Bypass -File install.ps1` | Verified against `SHA256SUMS` |
+| One-command (macOS) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --macos` | Installs `Muvrix.app` + `~/.local/bin/muvrix` |
 | One-command (`.deb`) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --deb` | Debian/Ubuntu |
 | One-command (`.rpm`) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --rpm` | Fedora/RHEL |
 | One-command (AppImage) | `curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh \| sh -s -- --appimage` | Any Linux x86-64 |

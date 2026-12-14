@@ -775,7 +775,12 @@ impl EqualizerManager {
                     settings.crossfeed_preset.mpv_profile()
                 ));
             } else {
-                filters.push(settings.crossfeed_preset.fallback_lavfi_filter().to_string());
+                filters.push(
+                    settings
+                        .crossfeed_preset
+                        .fallback_lavfi_filter()
+                        .to_string(),
+                );
             }
         }
 
@@ -846,7 +851,9 @@ impl EqualizerManager {
             if probe.initialize().is_err() {
                 return false;
             }
-            probe.set_property_string("af", "bs2b=profile=default").is_ok()
+            probe
+                .set_property_string("af", "bs2b=profile=default")
+                .is_ok()
         })
     }
 

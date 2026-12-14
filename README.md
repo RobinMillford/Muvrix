@@ -166,15 +166,33 @@ Hardware acceleration is **only** qualified on Intel VA-API on Linux. Other driv
 
 ## Installation
 
-### One-command install
+### One-command install (Linux, macOS & Windows)
+
+**Linux & macOS** (auto-detects macOS `.app` bundle or Linux Flatpak / `.deb` / `.rpm` / AppImage):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh
 ```
 
-This detects your distribution, package manager, and whether Flatpak is present, verifies `SHA256SUMS`, and installs the best matching package (Flatpak if present, otherwise `.deb` on Debian/Ubuntu, `.rpm` on Fedora/RHEL, or AppImage on other Linux x86-64 distributions).
+**Windows (PowerShell):**
 
-To explicitly choose your desired package format:
+```powershell
+irm https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.ps1 | iex
+```
+
+**Windows (`curl.exe` or Git Bash):**
+
+```bat
+curl.exe -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.ps1 -o install.ps1 && powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Or in Git Bash / MSYS2:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh
+```
+
+All installers download from the latest GitHub Release and verify `SHA256SUMS` before installing. To explicitly choose your desired package format with `install.sh`:
 
 ```sh
 # Debian / Ubuntu (.deb)
@@ -188,11 +206,14 @@ curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.s
 
 # Flatpak bundle
 curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --flatpak
+
+# macOS (.app bundle -> ~/Applications/Muvrix.app)
+curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --macos
 ```
 
-See [`install.sh`](install.sh) for the full, readable source, and [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for the detailed guide.
+See [`install.sh`](install.sh), [`install.ps1`](install.ps1), and [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for the full options (`--uninstall`, `--dry-run`, `--system`, `--release`).
 
-Muvrix data (`~/.var/app/org.muvrix.Muvrix/`) is never touched by the installer.
+Muvrix user data (`~/.var/app/org.muvrix.Muvrix/`, `~/.config/muvrix/`, `~/Library/Application Support/muvrix/`, `%APPDATA%\muvrix`) is never touched by the installers.
 
 ### Flatpak (recommended)
 

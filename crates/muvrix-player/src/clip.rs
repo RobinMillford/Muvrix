@@ -93,7 +93,12 @@ pub fn export_ab_clip_with_libmpv(
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while std::time::Instant::now() < deadline {
         match handle.wait_event(0.1) {
-            Event::LogMessage { prefix, level, text, .. } => {
+            Event::LogMessage {
+                prefix,
+                level,
+                text,
+                ..
+            } => {
                 if level == "error" || level == "fatal" {
                     last_err.push_str(&format!("[{prefix}] {} | ", text.trim()));
                 }
@@ -132,19 +137,15 @@ mod tests {
 
     #[test]
     fn libmpv_in_process_ab_clip_export_works_without_ffmpeg_cli() {
-        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/fixtures/test_video.mp4");
+        let fixture =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test_video.mp4");
         if !fixture.is_file() {
             return;
         }
         let dir = tempfile::tempdir().unwrap();
         let out_path = dir.path().join("clip.mp4");
-        let res = export_ab_clip_with_libmpv(
-            fixture.to_string_lossy().as_ref(),
-            &out_path,
-            0.0,
-            1.5,
-        );
+        let res =
+            export_ab_clip_with_libmpv(fixture.to_string_lossy().as_ref(), &out_path, 0.0, 1.5);
         assert!(res.is_ok(), "libmpv clip export failed: {res:?}");
         assert!(out_path.is_file());
         assert!(std::fs::metadata(&out_path).unwrap().len() > 1024);

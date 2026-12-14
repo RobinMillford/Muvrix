@@ -203,7 +203,10 @@ fn filter_properties(
 
 #[cfg(target_os = "linux")]
 fn menu_item_value(id: i32, playing: bool, property_names: &[String]) -> OwnedValue {
-    let props = filter_properties(item_properties(id, playing).unwrap_or_default(), property_names);
+    let props = filter_properties(
+        item_properties(id, playing).unwrap_or_default(),
+        property_names,
+    );
     let children: Vec<OwnedValue> = Vec::new();
     let tuple = (id, props, children);
     OwnedValue::try_from(Value::from(tuple)).unwrap_or_else(|_| OwnedValue::from(0_i32))
@@ -322,8 +325,11 @@ impl DbusMenuService {
     }
 
     #[zbus(signal)]
-    async fn layout_updated(emitter: &SignalEmitter<'_>, revision: u32, parent: i32)
-        -> zbus::Result<()>;
+    async fn layout_updated(
+        emitter: &SignalEmitter<'_>,
+        revision: u32,
+        parent: i32,
+    ) -> zbus::Result<()>;
 }
 
 #[cfg(target_os = "windows")]
@@ -332,7 +338,7 @@ mod windows_tray {
     use std::ffi::c_void;
     use std::sync::atomic::AtomicIsize;
     use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+    use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Shell::{
         Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
@@ -342,10 +348,10 @@ mod windows_tray {
         AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
         DispatchMessageW, GetCursorPos, GetMessageW, GetWindowLongPtrW, LoadIconW, PostMessageW,
         PostQuitMessage, RegisterClassW, SetForegroundWindow, SetWindowLongPtrW, TrackPopupMenu,
-        TranslateMessage, CREATESTRUCTW, CW_USEDEFAULT, GWLP_USERDATA, IDI_APPLICATION, MF_SEPARATOR,
-        MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RIGHTBUTTON, WM_APP, WM_CLOSE,
-        WM_COMMAND, WM_CREATE, WM_DESTROY, WM_LBUTTONUP, WM_MBUTTONUP, WM_RBUTTONUP, WNDCLASSW,
-        WS_OVERLAPPEDWINDOW,
+        TranslateMessage, CREATESTRUCTW, CW_USEDEFAULT, GWLP_USERDATA, IDI_APPLICATION,
+        MF_SEPARATOR, MF_STRING, MSG, TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RIGHTBUTTON, WM_APP,
+        WM_CLOSE, WM_COMMAND, WM_CREATE, WM_DESTROY, WM_LBUTTONUP, WM_MBUTTONUP, WM_RBUTTONUP,
+        WNDCLASSW, WS_OVERLAPPEDWINDOW,
     };
 
     const WM_TRAY_CALLBACK: u32 = WM_APP + 1;
@@ -493,10 +499,11 @@ mod windows_tray {
                 .name("muvrix-tray".to_string())
                 .spawn(move || unsafe {
                     let hinst = GetModuleHandleW(None).unwrap_or_default();
+                    let hinst_param: HINSTANCE = hinst.into();
                     let class_name = to_wide("MuvrixTrayWindowClass");
                     let wc = WNDCLASSW {
                         lpfnWndProc: Some(wnd_proc),
-                        hInstance: hinst.into(),
+                        hInstance: hinst_param,
                         lpszClassName: PCWSTR(class_name.as_ptr()),
                         ..Default::default()
                     };
@@ -515,7 +522,7 @@ mod windows_tray {
                         0,
                         None,
                         None,
-                        hinst,
+                        hinst_param,
                         Some(shared_raw),
                     )
                     .unwrap_or_default();
@@ -526,7 +533,7 @@ mod windows_tray {
                     }
                     worker_hwnd.store(hwnd.0 as isize, Ordering::Release);
 
-                    let icon = LoadIconW(hinst, PCWSTR(1 as *const u16))
+                    let icon = LoadIconW(hinst_param, PCWSTR(1 as *const u16))
                         .or_else(|_| LoadIconW(None, IDI_APPLICATION))
                         .unwrap_or_default();
 
@@ -546,7 +553,8 @@ mod windows_tray {
                     }
 
                     let mut msg = MSG::default();
-                    while !stop.load(Ordering::Relaxed) && GetMessageW(&mut msg, None, 0, 0).as_bool()
+                    while !stop.load(Ordering::Relaxed)
+                        && GetMessageW(&mut msg, None, 0, 0).as_bool()
                     {
                         let _ = TranslateMessage(&msg);
                         DispatchMessageW(&msg);
@@ -582,12 +590,8 @@ mod windows_tray {
             let raw = self.hwnd.load(Ordering::Acquire);
             if raw != 0 {
                 unsafe {
-                    let _ = PostMessageW(
-                        HWND(raw as *mut c_void),
-                        WM_APP + 2,
-                        WPARAM(0),
-                        LPARAM(0),
-                    );
+                    let _ =
+                        PostMessageW(HWND(raw as *mut c_void), WM_APP + 2, WPARAM(0), LPARAM(0));
                 }
             }
         }
@@ -598,12 +602,7 @@ mod windows_tray {
             let raw = self.hwnd.load(Ordering::Acquire);
             if raw != 0 {
                 unsafe {
-                    let _ = PostMessageW(
-                        HWND(raw as *mut c_void),
-                        WM_CLOSE,
-                        WPARAM(0),
-                        LPARAM(0),
-                    );
+                    let _ = PostMessageW(HWND(raw as *mut c_void), WM_CLOSE, WPARAM(0), LPARAM(0));
                 }
             }
             if let Some(worker) = self.worker.take() {
@@ -620,7 +619,9 @@ mod macos_tray {
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
     use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
-    use objc2_app_kit::{NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength};
+    use objc2_app_kit::{
+        NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength,
+    };
     use objc2_foundation::{NSObject, NSString};
 
     struct TrayTargetIvars {
@@ -697,20 +698,23 @@ mod macos_tray {
                 let target = MuvrixTrayTarget::new(mtm, Arc::clone(&init_shared));
                 let menu = NSMenu::new(mtm);
 
-                let make_item = |title: &str, action: objc2::runtime::Sel| -> Retained<NSMenuItem> {
-                    let s = NSString::from_str(title);
-                    let empty = NSString::from_str("");
-                    let mi = unsafe {
-                        NSMenuItem::initWithTitle_action_keyEquivalent(
-                            mtm.alloc(),
-                            &s,
-                            Some(action),
-                            &empty,
-                        )
+                let make_item =
+                    |title: &str, action: objc2::runtime::Sel| -> Retained<NSMenuItem> {
+                        let s = NSString::from_str(title);
+                        let empty = NSString::from_str("");
+                        let mi = unsafe {
+                            NSMenuItem::initWithTitle_action_keyEquivalent(
+                                mtm.alloc(),
+                                &s,
+                                Some(action),
+                                &empty,
+                            )
+                        };
+                        unsafe {
+                            let _: () = msg_send![&*mi, setTarget: &*target];
+                        }
+                        mi
                     };
-                    unsafe { mi.setTarget(Some(&target)) };
-                    mi
-                };
 
                 let play_item = make_item("Play / Pause", sel!(onPlayPause:));
                 let next_item = make_item("Next Track", sel!(onNext:));
@@ -831,11 +835,7 @@ impl SystemTray {
                             return;
                         }
                     };
-                    if conn
-                        .object_server()
-                        .at("/StatusNotifierItem", sni)
-                        .is_err()
-                    {
+                    if conn.object_server().at("/StatusNotifierItem", sni).is_err() {
                         return;
                     }
                     let _ = conn.object_server().at("/MenuBar", menu);
@@ -898,7 +898,8 @@ impl SystemTray {
         {
             let shared = Arc::new(TrayShared::default());
             let stop = Arc::new(AtomicBool::new(false));
-            let platform = windows_tray::PlatformTray::start(Arc::clone(&shared), Arc::clone(&stop))?;
+            let platform =
+                windows_tray::PlatformTray::start(Arc::clone(&shared), Arc::clone(&stop))?;
             Some(Self {
                 shared,
                 stop,

@@ -1,10 +1,11 @@
 #!/bin/sh
 # Muvrix installer.
 #
-# Detects the host distribution, selects the best available package format (or
-# uses the format you choose with --deb, --rpm, --appimage, --flatpak, or
-# --format), verifies SHA-256 checksums against SHA256SUMS, and installs Muvrix.
-# Designed to be safe to re-run and safe by default.
+# Detects the host OS and distribution, selects the best available package
+# format (or uses the format you choose with --deb, --rpm, --appimage,
+# --flatpak, --macos, --windows, or --format), verifies SHA-256 checksums
+# against SHA256SUMS, and installs Muvrix. Designed to be safe to re-run and
+# safe by default.
 #
 # Usage:
 #   curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh
@@ -12,9 +13,11 @@
 #   curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --rpm
 #   curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --appimage
 #   curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --flatpak
+#   curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --macos
+#   curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh -s -- --windows
 #   sh install.sh [--help] [--version] [--dry-run] [--yes|-y] [--system|--user]
-#                 [--format auto|flatpak|deb|rpm|appimage]
-#                 [--flatpak|--deb|--rpm|--appimage]
+#                 [--format auto|flatpak|deb|rpm|appimage|macos|windows]
+#                 [--flatpak|--deb|--rpm|--appimage|--macos|--windows]
 #                 [--uninstall] [--release X.Y.Z] [--from-local PATH]
 set -eu
 
@@ -45,11 +48,13 @@ Options:
   -V, --version       Print installer version
   -n, --dry-run       Show what would happen, but do nothing
   -y, --yes           Install even if SHA256SUMS is missing (NOT recommended)
-      --format FMT    Package format: auto (default), flatpak, deb, rpm, appimage
+      --format FMT    Package format: auto (default), flatpak, deb, rpm, appimage, macos, windows
       --flatpak       Shortcut for --format flatpak
       --deb           Shortcut for --format deb (Debian/Ubuntu)
       --rpm           Shortcut for --format rpm (Fedora/RHEL)
       --appimage      Shortcut for --format appimage (portable Linux x86_64)
+      --macos         Shortcut for --format macos (macOS .app bundle)
+      --windows       Shortcut for --format windows (Windows portable .zip via Git Bash)
       --system        Install system-wide (requires administrator privileges)
       --user          Install per-user (default for Flatpak and AppImage)
       --uninstall     Remove installed Muvrix package (preserves user data)
@@ -98,6 +103,8 @@ while [ $# -gt 0 ]; do
     --deb) FORMAT="deb" ;;
     --rpm) FORMAT="rpm" ;;
     --appimage) FORMAT="appimage" ;;
+    --macos) FORMAT="macos" ;;
+    --windows) FORMAT="windows" ;;
     --uninstall) MODE="uninstall" ;;
     --release)
       [ $# -ge 2 ] || die "--release requires a version argument (e.g. 0.1.2)"
@@ -113,8 +120,8 @@ while [ $# -gt 0 ]; do
 done
 
 case "$FORMAT" in
-  auto|flatpak|deb|rpm|appimage) ;;
-  *) die "unsupported --format '$FORMAT' (expected: auto, flatpak, deb, rpm, appimage)" ;;
+  auto|flatpak|deb|rpm|appimage|macos|windows) ;;
+  *) die "unsupported --format '$FORMAT' (expected: auto, flatpak, deb, rpm, appimage, macos, windows)" ;;
 esac
 
 run() {
@@ -140,11 +147,22 @@ have() { command -v "$1" >/dev/null 2>&1; }
 # ---------------------------------------------------------------------------
 # Detect host
 # ---------------------------------------------------------------------------
+host_kernel=$(uname -s 2>/dev/null || printf 'Linux')
+case "$host_kernel" in
+  Darwin) host_os="macos" ;;
+  MINGW*|MSYS*|CYGWIN*) host_os="windows" ;;
+  *) host_os="linux" ;;
+esac
+
 os_id=""
 os_like=""
-if [ -r /etc/os-release ]; then
+if [ "$host_os" = "linux" ] && [ -r /etc/os-release ]; then
   os_id=$(awk -F= '/^ID=/{print $2; exit}' /etc/os-release | tr -d '"' | tr -d '[:space:]')
   os_like=$(awk -F= '/^ID_LIKE=/{print $2; exit}' /etc/os-release | tr -d '"')
+elif [ "$host_os" = "macos" ]; then
+  os_id="macos"
+elif [ "$host_os" = "windows" ]; then
+  os_id="windows"
 fi
 
 arch=$(uname -m)
@@ -155,11 +173,11 @@ case "$arch" in
 esac
 
 have_flatpak=0
-if have flatpak; then
+if [ "$host_os" = "linux" ] && have flatpak; then
   have_flatpak=1
 fi
 
-if [ "$SCOPE" = "system" ]; then
+if [ "$SCOPE" = "system" ] && [ "$host_os" != "windows" ]; then
   if [ "$(id -u)" != "0" ] && ! have sudo; then
     die "--system requires administrator privileges (root or sudo). Use --user for a per-user install."
   fi
@@ -172,6 +190,8 @@ if [ -n "$FROM_LOCAL" ] && [ -f "$FROM_LOCAL" ]; then
     *.deb) FORMAT="deb" ;;
     *.rpm) FORMAT="rpm" ;;
     *.AppImage|*.appimage) FORMAT="appimage" ;;
+    *macos*.tar.gz|*macos*.zip) FORMAT="macos" ;;
+    *windows*.zip) FORMAT="windows" ;;
   esac
 fi
 
@@ -192,6 +212,13 @@ select_format() {
     printf '%s\n' "$FORMAT"
     return
   fi
+  if [ "$host_os" = "macos" ]; then
+    printf 'macos\n'
+    return
+  elif [ "$host_os" = "windows" ]; then
+    printf 'windows\n'
+    return
+  fi
   if [ "$have_flatpak" = "1" ]; then
     printf 'flatpak\n'
   elif is_debian_like && can_elevate; then
@@ -205,6 +232,29 @@ select_format() {
 
 selected_format=$(select_format)
 info "host: os=${os_id} arch=${arch} flatpak=${have_flatpak} scope=${SCOPE} format=${selected_format}"
+
+macos_paths() {
+  if [ "$SCOPE" = "system" ]; then
+    MAC_APP_DIR="/Applications"
+    MAC_BIN_DIR="/usr/local/bin"
+  else
+    MAC_APP_DIR="$HOME/Applications"
+    MAC_BIN_DIR="$HOME/.local/bin"
+  fi
+  MAC_APP="$MAC_APP_DIR/Muvrix.app"
+  MAC_CLI="$MAC_BIN_DIR/muvrix"
+}
+
+windows_paths() {
+  if [ "$SCOPE" = "system" ]; then
+    WIN_BASE="${PROGRAMFILES:-C:/Program Files}/Muvrix"
+  else
+    WIN_BASE="${LOCALAPPDATA:-$HOME/AppData/Local}/Programs/Muvrix"
+  fi
+  WIN_EXE="$WIN_BASE/muvrix.exe"
+  WIN_BIN_DIR="$HOME/.local/bin"
+  WIN_WRAPPER="$WIN_BIN_DIR/muvrix"
+}
 
 # ---------------------------------------------------------------------------
 # AppImage paths
@@ -289,6 +339,31 @@ if [ "$MODE" = "uninstall" ]; then
       else
         run rm -f "$AI_WRAPPER" "$AI_IMAGE" "$AI_DESKTOP" "$AI_ICON"
       fi
+      removed_any=1
+    fi
+  fi
+
+  if [ "$FORMAT" = "macos" ] || { [ "$FORMAT" = "auto" ] && [ "$host_os" = "macos" ]; }; then
+    macos_paths
+    if [ -e "$MAC_APP" ] || [ -L "$MAC_CLI" ]; then
+      info "Removing Muvrix macOS app bundle..."
+      if [ "$SCOPE" = "system" ]; then
+        run_priv rm -rf "$MAC_APP"
+        run_priv rm -f "$MAC_CLI"
+      else
+        run rm -rf "$MAC_APP"
+        run rm -f "$MAC_CLI"
+      fi
+      removed_any=1
+    fi
+  fi
+
+  if [ "$FORMAT" = "windows" ] || { [ "$FORMAT" = "auto" ] && [ "$host_os" = "windows" ]; }; then
+    windows_paths
+    if [ -e "$WIN_BASE" ] || [ -e "$WIN_WRAPPER" ]; then
+      info "Removing Muvrix Windows installation..."
+      run rm -rf "$WIN_BASE"
+      run rm -f "$WIN_WRAPPER"
       removed_any=1
     fi
   fi
@@ -485,6 +560,66 @@ EOF
   rm -f "$wrapper_tmp" "$desktop_tmp"
 }
 
+install_macos_package() {
+  pkg_path="$1"
+  macos_paths
+  info "installing macOS app bundle to $MAC_APP..."
+  if [ "$DRY_RUN" = "1" ]; then
+    printf '[dry-run] extract %s -> %s and link %s\n' "$pkg_path" "$MAC_APP" "$MAC_CLI"
+    return 0
+  fi
+
+  stage=$(mktemp -d)
+  case "$pkg_path" in
+    *.zip) unzip -q "$pkg_path" -d "$stage" ;;
+    *) tar -xzf "$pkg_path" -C "$stage" ;;
+  esac
+  [ -d "$stage/Muvrix.app" ] || { rm -rf "$stage"; die "archive did not contain Muvrix.app"; }
+
+  if [ "$SCOPE" = "system" ]; then
+    run_priv mkdir -p "$MAC_APP_DIR" "$MAC_BIN_DIR"
+    run_priv rm -rf "$MAC_APP"
+    run_priv cp -R "$stage/Muvrix.app" "$MAC_APP"
+    run_priv ln -sf "$MAC_APP/Contents/MacOS/muvrix" "$MAC_CLI"
+  else
+    mkdir -p "$MAC_APP_DIR" "$MAC_BIN_DIR"
+    rm -rf "$MAC_APP"
+    cp -R "$stage/Muvrix.app" "$MAC_APP"
+    ln -sf "$MAC_APP/Contents/MacOS/muvrix" "$MAC_CLI"
+  fi
+  if have xattr; then
+    xattr -dr com.apple.quarantine "$MAC_APP" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$stage"
+}
+
+install_windows_package() {
+  pkg_path="$1"
+  windows_paths
+  info "installing Windows package to $WIN_BASE..."
+  if [ "$DRY_RUN" = "1" ]; then
+    printf '[dry-run] extract %s -> %s and create %s\n' "$pkg_path" "$WIN_BASE" "$WIN_WRAPPER"
+    return 0
+  fi
+
+  mkdir -p "$WIN_BASE" "$WIN_BIN_DIR"
+  if have unzip; then
+    unzip -oq "$pkg_path" -d "$WIN_BASE"
+  elif have powershell.exe; then
+    win_zip=$(cygpath -w "$pkg_path" 2>/dev/null || printf '%s' "$pkg_path")
+    win_dest=$(cygpath -w "$WIN_BASE" 2>/dev/null || printf '%s' "$WIN_BASE")
+    powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -Path '$win_zip' -DestinationPath '$win_dest' -Force"
+  else
+    die "unzip or powershell.exe is required to extract Windows .zip archives"
+  fi
+
+  cat > "$WIN_WRAPPER" <<EOF
+#!/bin/sh
+exec "$WIN_EXE" "\$@"
+EOF
+  chmod 755 "$WIN_WRAPPER"
+}
+
 install_artifact() {
   fmt="$1"
   artifact_path="$2"
@@ -493,6 +628,8 @@ install_artifact() {
     deb)      install_deb_package "$artifact_path" ;;
     rpm)      install_rpm_package "$artifact_path" ;;
     appimage) install_appimage_package "$artifact_path" ;;
+    macos)    install_macos_package "$artifact_path" ;;
+    windows)  install_windows_package "$artifact_path" ;;
     *) die "internal error: unknown format $fmt" ;;
   esac
 }
@@ -506,8 +643,10 @@ find_local_artifact() {
     deb)      pattern="*.deb" ;;
     rpm)      pattern="*.rpm" ;;
     appimage) pattern="*.AppImage" ;;
+    macos)    pattern="*macos*.tar.gz" ;;
+    windows)  pattern="*windows*.zip" ;;
   esac
-  for base in "$dir" "$dir/target/packages"; do
+  for base in "$dir" "$dir/target/packages" "$dir/target/dist"; do
     [ -d "$base" ] || continue
     for cand in "$base"/$pattern; do
       if [ -f "$cand" ]; then
@@ -530,8 +669,15 @@ verify_checksum_file() {
   if [ -z "$line" ]; then
     die "SHA256SUMS does not list $artifact_base -- refusing to install"
   fi
-  ( cd "$artifact_dir" && printf '%s\n' "$line" | sha256sum -c - >/dev/null ) ||
-    die "checksum verification FAILED -- refusing to install unverified artifact"
+  if have sha256sum; then
+    ( cd "$artifact_dir" && printf '%s\n' "$line" | sha256sum -c - >/dev/null ) ||
+      die "checksum verification FAILED -- refusing to install unverified artifact"
+  elif have shasum; then
+    ( cd "$artifact_dir" && printf '%s\n' "$line" | shasum -a 256 -c - >/dev/null ) ||
+      die "checksum verification FAILED -- refusing to install unverified artifact"
+  else
+    die "sha256sum or shasum is required to verify artifact checksums"
+  fi
   info "checksum verified ($artifact_base)"
 }
 
@@ -539,11 +685,17 @@ default_artifact_name() {
   fmt="$1"
   ver="${2:-$INSTALLER_VERSION}"
   ver="${ver#v}"
+  mac_arch="arm64"
+  if [ "$arch" = "x86_64" ]; then
+    mac_arch="x86_64"
+  fi
   case "$fmt" in
     flatpak)  printf 'org.muvrix.Muvrix.flatpak\n' ;;
     deb)      printf 'muvrix_%s_amd64.deb\n' "$ver" ;;
     rpm)      printf 'muvrix-%s-1.x86_64.rpm\n' "$ver" ;;
     appimage) printf 'Muvrix-%s-x86_64.AppImage\n' "$ver" ;;
+    macos)    printf 'Muvrix-%s-macos-%s.tar.gz\n' "$ver" "$mac_arch" ;;
+    windows)  printf 'muvrix-%s-windows-x86_64.zip\n' "$ver" ;;
   esac
 }
 
@@ -555,6 +707,14 @@ resolve_artifact_from_sums() {
     deb)      awk '$2 ~ /^muvrix_.*_amd64\.deb$/ {print $2; exit}' "$sums_file" ;;
     rpm)      awk '$2 ~ /^muvrix-.*\.x86_64\.rpm$/ {print $2; exit}' "$sums_file" ;;
     appimage) awk '$2 ~ /^Muvrix-.*\.AppImage$/ {print $2; exit}' "$sums_file" ;;
+    macos)
+      if [ "$arch" = "aarch64" ]; then
+        awk '$2 ~ /^Muvrix-.*-macos-(arm64|aarch64)\.tar\.gz$/ {print $2; exit}' "$sums_file"
+      else
+        awk '$2 ~ /^Muvrix-.*-macos-x86_64\.tar\.gz$/ {print $2; exit}' "$sums_file"
+      fi
+      ;;
+    windows)  awk '$2 ~ /^muvrix-.*-windows-x86_64\.zip$/ {print $2; exit}' "$sums_file" ;;
   esac
 }
 
@@ -575,8 +735,8 @@ if [ -n "$FROM_LOCAL" ]; then
   fi
   install_artifact "$selected_format" "$local_pkg"
 else
-  if [ "$arch" != "x86_64" ]; then
-    die "prebuilt release packages currently target x86_64/amd64 (detected $arch). Build from source instead: https://github.com/$MUVRIX_REPO/blob/main/docs/BUILDING.md"
+  if [ "$selected_format" != "macos" ] && [ "$arch" != "x86_64" ]; then
+    die "prebuilt release packages for $selected_format currently target x86_64/amd64 (detected $arch). Build from source instead: https://github.com/$MUVRIX_REPO/blob/main/docs/BUILDING.md"
   fi
 
   if [ -n "$VERSION_PIN" ]; then
@@ -692,6 +852,24 @@ case "$selected_format" in
       info "or open Muvrix from your application menu"
     else
       die "installation finished but $AI_WRAPPER was not created"
+    fi
+    ;;
+  macos)
+    macos_paths
+    if [ -d "$MAC_APP" ]; then
+      info "installed: $MAC_APP (CLI link: $MAC_CLI)"
+      info "launch:    open -a \"$MAC_APP\""
+    else
+      die "installation finished but $MAC_APP was not created"
+    fi
+    ;;
+  windows)
+    windows_paths
+    if [ -f "$WIN_EXE" ]; then
+      info "installed: $WIN_EXE (CLI wrapper: $WIN_WRAPPER)"
+      info "launch:    \"$WIN_EXE\""
+    else
+      die "installation finished but $WIN_EXE was not created"
     fi
     ;;
 esac

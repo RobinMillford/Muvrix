@@ -207,7 +207,10 @@ fn test_d3_2_bauer_crossfeed_apply_to_live_mpv_handle() {
 
     // Apply Chu Moy crossfeed to live mpv handle (native bs2b or stereotools fallback)
     let res = EqualizerManager::apply_to_handle(&handle, &settings);
-    assert!(res.is_ok(), "Applying crossfeed filter to mpv must succeed: {res:?}");
+    assert!(
+        res.is_ok(),
+        "Applying crossfeed filter to mpv must succeed: {res:?}"
+    );
 
     let has_bs2b = EqualizerManager::supports_bs2b();
     let current_af: String = handle.get_property_string("af").unwrap_or_default();

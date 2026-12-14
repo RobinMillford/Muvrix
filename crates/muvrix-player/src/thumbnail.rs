@@ -246,7 +246,12 @@ impl SwPreviewSession {
         })
     }
 
-    fn extract_frame(&mut self, file_path: &str, seek_secs: f64, target_width_px: u32) -> Option<SeekPreviewFrame> {
+    fn extract_frame(
+        &mut self,
+        file_path: &str,
+        seek_secs: f64,
+        target_width_px: u32,
+    ) -> Option<SeekPreviewFrame> {
         let mut need_load = self.loaded_file.as_deref() != Some(file_path);
         if need_load {
             self.handle.command(&["loadfile", file_path]).ok()?;

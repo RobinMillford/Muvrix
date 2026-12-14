@@ -426,7 +426,7 @@ mod windows_smtc {
         SystemMediaTransportControlsButtonPressedEventArgs,
         SystemMediaTransportControlsTimelineProperties,
     };
-    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::WinRT::{
         ISystemMediaTransportControlsInterop, RoGetActivationFactory, RoInitialize, RoUninitialize,
@@ -514,10 +514,11 @@ mod windows_smtc {
             .spawn(move || unsafe {
                 let hr_init = RoInitialize(RO_INIT_SINGLETHREADED);
                 let hinst = GetModuleHandleW(None).unwrap_or_default();
+                let hinst_param: HINSTANCE = hinst.into();
                 let class_name = to_wide("MuvrixSmtcWindowClass");
                 let wc = WNDCLASSW {
                     lpfnWndProc: Some(smtc_wnd_proc),
-                    hInstance: hinst.into(),
+                    hInstance: hinst_param,
                     lpszClassName: PCWSTR(class_name.as_ptr()),
                     ..Default::default()
                 };
@@ -534,7 +535,7 @@ mod windows_smtc {
                     0,
                     None,
                     None,
-                    hinst,
+                    hinst_param,
                     None,
                 )
                 .unwrap_or_default();
@@ -548,8 +549,11 @@ mod windows_smtc {
                 wake_hwnd.store(hwnd.0 as isize, Ordering::Release);
 
                 let class_id = HSTRING::from("Windows.Media.SystemMediaTransportControls");
-                let smtc = RoGetActivationFactory::<ISystemMediaTransportControlsInterop>(&class_id)
-                    .and_then(|interop| interop.GetForWindow::<_, SystemMediaTransportControls>(hwnd));
+                let smtc =
+                    RoGetActivationFactory::<ISystemMediaTransportControlsInterop>(&class_id)
+                        .and_then(|interop| {
+                            interop.GetForWindow::<_, SystemMediaTransportControls>(hwnd)
+                        });
 
                 if let Ok(smtc) = smtc {
                     let _ = smtc.SetIsEnabled(true);
@@ -561,42 +565,57 @@ mod windows_smtc {
                     let _ = smtc.ButtonPressed(&TypedEventHandler::<
                         SystemMediaTransportControls,
                         SystemMediaTransportControlsButtonPressedEventArgs,
-                    >::new(move |_sender, args| {
-                        if let Some(args) = args.as_ref() {
-                            if let Ok(btn) = args.Button() {
-                                let act = match btn {
-                                    SystemMediaTransportControlsButton::Play => Some(MediaAction::Play),
-                                    SystemMediaTransportControlsButton::Pause => Some(MediaAction::Pause),
-                                    SystemMediaTransportControlsButton::Stop => Some(MediaAction::Stop),
-                                    SystemMediaTransportControlsButton::Next => Some(MediaAction::Next),
-                                    SystemMediaTransportControlsButton::Previous => Some(MediaAction::Previous),
-                                    _ => None,
-                                };
-                                if let Some(a) = act {
-                                    btn_shared.push(a);
+                    >::new(
+                        move |_sender, args| {
+                            if let Some(args) = args.as_ref() {
+                                if let Ok(btn) = args.Button() {
+                                    let act = match btn {
+                                        SystemMediaTransportControlsButton::Play => {
+                                            Some(MediaAction::Play)
+                                        }
+                                        SystemMediaTransportControlsButton::Pause => {
+                                            Some(MediaAction::Pause)
+                                        }
+                                        SystemMediaTransportControlsButton::Stop => {
+                                            Some(MediaAction::Stop)
+                                        }
+                                        SystemMediaTransportControlsButton::Next => {
+                                            Some(MediaAction::Next)
+                                        }
+                                        SystemMediaTransportControlsButton::Previous => {
+                                            Some(MediaAction::Previous)
+                                        }
+                                        _ => None,
+                                    };
+                                    if let Some(a) = act {
+                                        btn_shared.push(a);
+                                    }
                                 }
                             }
-                        }
-                        Ok(())
-                    }));
+                            Ok(())
+                        },
+                    ));
 
                     let seek_shared = Arc::clone(&shared);
                     let _ = smtc.PlaybackPositionChangeRequested(&TypedEventHandler::<
                         SystemMediaTransportControls,
                         PlaybackPositionChangeRequestedEventArgs,
-                    >::new(move |_sender, args| {
-                        if let Some(args) = args.as_ref() {
-                            if let Ok(pos) = args.RequestedPlaybackPosition() {
-                                seek_shared.push(MediaAction::SeekTo(pos.Duration / 10));
+                    >::new(
+                        move |_sender, args| {
+                            if let Some(args) = args.as_ref() {
+                                if let Ok(pos) = args.RequestedPlaybackPosition() {
+                                    seek_shared.push(MediaAction::SeekTo(pos.Duration / 10));
+                                }
                             }
-                        }
-                        Ok(())
-                    }));
+                            Ok(())
+                        },
+                    ));
 
                     apply_snapshot(&smtc, &shared.snapshot());
 
                     let mut msg = MSG::default();
-                    while !stop.load(Ordering::Acquire) && GetMessageW(&mut msg, None, 0, 0).as_bool()
+                    while !stop.load(Ordering::Acquire)
+                        && GetMessageW(&mut msg, None, 0, 0).as_bool()
                     {
                         let _ = TranslateMessage(&msg);
                         DispatchMessageW(&msg);
@@ -606,7 +625,8 @@ mod windows_smtc {
                     }
                 } else {
                     let mut msg = MSG::default();
-                    while !stop.load(Ordering::Acquire) && GetMessageW(&mut msg, None, 0, 0).as_bool()
+                    while !stop.load(Ordering::Acquire)
+                        && GetMessageW(&mut msg, None, 0, 0).as_bool()
                     {
                         let _ = TranslateMessage(&msg);
                         DispatchMessageW(&msg);
@@ -650,8 +670,11 @@ impl MediaSession {
         let shared = Arc::new(SharedMedia::default());
         let stop = Arc::new(AtomicBool::new(false));
         let wake_hwnd = Arc::new(std::sync::atomic::AtomicIsize::new(0));
-        let worker =
-            windows_smtc::spawn_smtc_worker(Arc::clone(&shared), Arc::clone(&stop), Arc::clone(&wake_hwnd))?;
+        let worker = windows_smtc::spawn_smtc_worker(
+            Arc::clone(&shared),
+            Arc::clone(&stop),
+            Arc::clone(&wake_hwnd),
+        )?;
         log::info!("Windows SMTC media session started");
         Some(Self {
             shared,
@@ -730,12 +753,13 @@ mod macos_now_playing {
             if cmd.is_null() {
                 return;
             }
-            let _: () = msg_send![cmd, setEnabled: true];
+            let cmd_ref = &*cmd;
+            let _: () = msg_send![cmd_ref, setEnabled: true];
             let block = RcBlock::new(move |_event: *mut AnyObject| -> isize {
                 shared.push(action.clone());
                 0 // MPRemoteCommandHandlerStatusSuccess
             });
-            let _: *mut AnyObject = msg_send![cmd, addTargetWithHandler: &*block];
+            let _: *mut AnyObject = msg_send![cmd_ref, addTargetWithHandler: &*block];
             if let Ok(mut guard) = RETAINED_BLOCKS.lock() {
                 guard.push(Box::into_raw(Box::new(block)) as usize);
             }
@@ -757,15 +781,30 @@ mod macos_now_playing {
                         return;
                     }
                     let center_ref = &*center;
-                    register_command(center_ref, "playCommand", Arc::clone(&shared), MediaAction::Play);
-                    register_command(center_ref, "pauseCommand", Arc::clone(&shared), MediaAction::Pause);
+                    register_command(
+                        center_ref,
+                        "playCommand",
+                        Arc::clone(&shared),
+                        MediaAction::Play,
+                    );
+                    register_command(
+                        center_ref,
+                        "pauseCommand",
+                        Arc::clone(&shared),
+                        MediaAction::Pause,
+                    );
                     register_command(
                         center_ref,
                         "togglePlayPauseCommand",
                         Arc::clone(&shared),
                         MediaAction::PlayPause,
                     );
-                    register_command(center_ref, "nextTrackCommand", Arc::clone(&shared), MediaAction::Next);
+                    register_command(
+                        center_ref,
+                        "nextTrackCommand",
+                        Arc::clone(&shared),
+                        MediaAction::Next,
+                    );
                     register_command(
                         center_ref,
                         "previousTrackCommand",
@@ -773,13 +812,16 @@ mod macos_now_playing {
                         MediaAction::Previous,
                     );
 
-                    let seek_cmd: *mut AnyObject = msg_send![center_ref, changePlaybackPositionCommand];
+                    let seek_cmd: *mut AnyObject =
+                        msg_send![center_ref, changePlaybackPositionCommand];
                     if !seek_cmd.is_null() {
-                        let _: () = msg_send![seek_cmd, setEnabled: true];
+                        let seek_cmd_ref = &*seek_cmd;
+                        let _: () = msg_send![seek_cmd_ref, setEnabled: true];
                         let seek_shared = Arc::clone(&shared);
                         let seek_block = RcBlock::new(move |event: *mut AnyObject| -> isize {
                             if !event.is_null() {
-                                let pos_secs: f64 = msg_send![event, positionTime];
+                                let ev_ref = &*event;
+                                let pos_secs: f64 = msg_send![ev_ref, positionTime];
                                 if pos_secs.is_finite() && pos_secs >= 0.0 {
                                     seek_shared
                                         .push(MediaAction::SeekTo((pos_secs * 1_000_000.0) as i64));
@@ -787,7 +829,8 @@ mod macos_now_playing {
                             }
                             0
                         });
-                        let _: *mut AnyObject = msg_send![seek_cmd, addTargetWithHandler: &*seek_block];
+                        let _: *mut AnyObject =
+                            msg_send![seek_cmd_ref, addTargetWithHandler: &*seek_block];
                         if let Ok(mut guard) = RETAINED_BLOCKS.lock() {
                             guard.push(Box::into_raw(Box::new(seek_block)) as usize);
                         }
@@ -816,33 +859,35 @@ mod macos_now_playing {
                 if !snap.title.is_empty() {
                     let k = NSString::from_str("title");
                     let v = NSString::from_str(&snap.title);
-                    let _: () = msg_send![&dict, setObject: &*v, forKey: &*k];
+                    let _: () = msg_send![&*dict, setObject: &*v, forKey: &*k];
                 }
                 if !snap.artist.is_empty() {
                     let k = NSString::from_str("artist");
                     let v = NSString::from_str(&snap.artist);
-                    let _: () = msg_send![&dict, setObject: &*v, forKey: &*k];
+                    let _: () = msg_send![&*dict, setObject: &*v, forKey: &*k];
                 }
                 if !snap.album.is_empty() {
                     let k = NSString::from_str("albumTitle");
                     let v = NSString::from_str(&snap.album);
-                    let _: () = msg_send![&dict, setObject: &*v, forKey: &*k];
+                    let _: () = msg_send![&*dict, setObject: &*v, forKey: &*k];
                 }
                 if snap.duration_us > 0 {
                     let k = NSString::from_str("playbackDuration");
-                    let v = NSNumber::new_f64(snap.duration_us as f64 / 1_000_000.0);
-                    let _: () = msg_send![&dict, setObject: &*v, forKey: &*k];
+                    let v = NSNumber::numberWithDouble(snap.duration_us as f64 / 1_000_000.0);
+                    let _: () = msg_send![&*dict, setObject: &*v, forKey: &*k];
                 }
                 let k_elapsed = NSString::from_str("MPNowPlayingInfoPropertyElapsedPlaybackTime");
-                let v_elapsed = NSNumber::new_f64((snap.position_us.max(0) as f64) / 1_000_000.0);
-                let _: () = msg_send![&dict, setObject: &*v_elapsed, forKey: &*k_elapsed];
+                let v_elapsed =
+                    NSNumber::numberWithDouble((snap.position_us.max(0) as f64) / 1_000_000.0);
+                let _: () = msg_send![&*dict, setObject: &*v_elapsed, forKey: &*k_elapsed];
 
                 let rate = if snap.is_playing() { 1.0 } else { 0.0 };
                 let k_rate = NSString::from_str("MPNowPlayingInfoPropertyPlaybackRate");
-                let v_rate = NSNumber::new_f64(rate);
-                let _: () = msg_send![&dict, setObject: &*v_rate, forKey: &*k_rate];
+                let v_rate = NSNumber::numberWithDouble(rate);
+                let _: () = msg_send![&*dict, setObject: &*v_rate, forKey: &*k_rate];
 
-                let _: () = msg_send![center, setNowPlayingInfo: &*dict];
+                let center_ref = &*center;
+                let _: () = msg_send![center_ref, setNowPlayingInfo: &*dict];
             }
         });
     }

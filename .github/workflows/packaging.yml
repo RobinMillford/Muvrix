@@ -157,23 +157,126 @@ jobs:
           PY
 
 
+  build-macos:
+    name: Build macOS bundle (Apple Silicon ARM64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install Homebrew dependencies
+        run: |
+          brew install --formula mpv pkg-config libarchive
+          echo "PKG_CONFIG_PATH=/opt/homebrew/lib/pkgconfig:/opt/homebrew/opt/libarchive/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
+
+      - name: Build macOS bundle and archive
+        run: |
+          chmod +x scripts/packaging/package-macos.sh
+          bash scripts/packaging/package-macos.sh
+          mkdir -p target/packages-macos
+          cp target/dist/Muvrix-*-macos-*.tar.gz target/packages-macos/
+          ls -lh target/packages-macos
+
+      - name: Upload macOS release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: muvrix-release-macos
+          path: target/packages-macos/
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows portable archive (MSVC x86_64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Set up MSVC Developer Command Prompt
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Set up libmpv Windows MSVC Dev Kit
+        shell: pwsh
+        run: |
+          $destDir = "C:\mpv-dev"
+          $archivePath = "C:\mpv-dev.7z"
+          $url = "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261105/mpv-dev-x86_64-20261105-git-3138fc8eea.7z"
+          $expectedSha256 = "f463cc69a7a1610937688b837be9f005cf163c26f2e35e50aec8cc7bde2894b4"
+          New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile $archivePath
+          $actualSha256 = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLower()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "SHA-256 mismatch! Expected: $expectedSha256, Got: $actualSha256"
+          }
+          7z x $archivePath -o"$destDir" -y | Out-Null
+          Copy-Item "crates\libmpv-sys\windows\libmpv-2.def" -Destination "$destDir\libmpv-2.def"
+          & lib /def:"$destDir\libmpv-2.def" /name:libmpv-2.dll /out:"$destDir\mpv.lib" /machine:x64
+          if ($LASTEXITCODE -ne 0) { throw "lib.exe failed" }
+          Add-Content -Path $env:GITHUB_PATH -Value "$destDir"
+          Add-Content -Path $env:GITHUB_ENV -Value "MPV_DIR=$destDir"
+          Add-Content -Path $env:GITHUB_ENV -Value "LIB=$destDir;$destDir\lib;$env:LIB"
+
+      - name: Build Windows portable package
+        shell: pwsh
+        run: |
+          pwsh -File scripts/packaging/package-windows.ps1
+          $verLine = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          $ver = $verLine.Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force -Path target\packages-windows | Out-Null
+          Copy-Item "target\dist\muvrix-windows-x86_64.zip" -Destination "target\packages-windows\muvrix-$ver-windows-x86_64.zip"
+          Get-ChildItem target\packages-windows
+
+      - name: Upload Windows release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: muvrix-release-windows
+          path: target/packages-windows/
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ build, live-install, reproducibility ]
+    needs: [ build, build-macos, build-windows, live-install, reproducibility ]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download release artifacts
+      - name: Download Linux release artifacts
         uses: actions/download-artifact@v4
         with:
           name: muvrix-release
           path: release
 
-      - name: Restore artifact layout
+      - name: Download macOS release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: muvrix-release-macos
+          path: release-macos
+
+      - name: Download Windows release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: muvrix-release-windows
+          path: release-windows
+
+      - name: Restore artifact layout and refresh SHA256SUMS
         run: |
           set -euo pipefail
           mkdir -p target/packages docs/release
@@ -182,9 +285,20 @@ jobs:
           else
             cp release/* target/packages/ 2>/dev/null || true
           fi
+          cp release-macos/* target/packages/ 2>/dev/null || true
+          cp release-windows/* target/packages/ 2>/dev/null || true
           if [ -d release/docs/release ]; then
             cp release/docs/release/* docs/release/
           fi
+          (
+            cd target/packages
+            for f in Muvrix-*-macos-*.tar.gz muvrix-*-windows-*.zip; do
+              [ -f "$f" ] || continue
+              grep -vF " $f" SHA256SUMS > SHA256SUMS.tmp || true
+              mv SHA256SUMS.tmp SHA256SUMS
+              sha256sum "$f" >> SHA256SUMS
+            done
+          )
           test -f target/packages/SHA256SUMS
           ls -lh target/packages docs/release
 
@@ -201,9 +315,14 @@ jobs:
           NOTES=$(cat <<EOF
           Muvrix $GITHUB_REF_NAME release.
 
-          Install (auto-detects distro, or pass \`--deb\` / \`--rpm\` / \`--appimage\` / \`--flatpak\`):
+          Linux & macOS (auto-detects OS/distro, or pass \`--deb\` / \`--rpm\` / \`--appimage\` / \`--flatpak\` / \`--macos\`):
           \`\`\`sh
           curl -fsSL https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.sh | sh
+          \`\`\`
+
+          Windows (PowerShell):
+          \`\`\`powershell
+          irm https://raw.githubusercontent.com/RobinMillford/Muvrix/main/install.ps1 | iex
           \`\`\`
           All artifacts are verified against \`SHA256SUMS\`.
           EOF

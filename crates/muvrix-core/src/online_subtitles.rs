@@ -126,7 +126,10 @@ fn format_ureq_error(context: &str, err: ureq::Error) -> String {
     }
 }
 
-fn execute_with_rate_limit_retry<F>(context: &str, mut make_call: F) -> Result<ureq::Response, String>
+fn execute_with_rate_limit_retry<F>(
+    context: &str,
+    mut make_call: F,
+) -> Result<ureq::Response, String>
 where
     F: FnMut() -> Result<ureq::Response, Box<ureq::Error>>,
 {
@@ -139,10 +142,7 @@ where
                     std::thread::sleep(std::time::Duration::from_secs(secs));
                     make_call().map_err(|e| format_ureq_error(context, *e))
                 } else {
-                    Err(format_ureq_error(
-                        context,
-                        ureq::Error::Status(429, resp),
-                    ))
+                    Err(format_ureq_error(context, ureq::Error::Status(429, resp)))
                 }
             }
             other => Err(format_ureq_error(context, other)),
@@ -283,7 +283,10 @@ pub fn parse_opensubtitles_legacy_json(
             OnlineSubtitleResult {
                 provider: "OpenSubtitles (Public)".to_string(),
                 title,
-                language: v["ISO639"].as_str().unwrap_or(fallback_language).to_string(),
+                language: v["ISO639"]
+                    .as_str()
+                    .unwrap_or(fallback_language)
+                    .to_string(),
                 file_name,
                 download_url,
                 file_id: None,
@@ -309,16 +312,17 @@ pub fn download_subtitle(
             .filter(|k| !k.is_empty()),
     ) {
         let payload = serde_json::json!({ "file_id": file_id }).to_string();
-        let resp = execute_with_rate_limit_retry("Failed requesting OpenSubtitles download link", || {
-            ureq::post("https://api.opensubtitles.com/api/v1/download")
-                .set("Api-Key", key)
-                .set("User-Agent", "Muvrix v0.1.2")
-                .set("Accept", "application/json")
-                .set("Accept-Encoding", "identity")
-                .set("Content-Type", "application/json")
-                .send_string(&payload)
-                .map_err(Box::new)
-        })?;
+        let resp =
+            execute_with_rate_limit_retry("Failed requesting OpenSubtitles download link", || {
+                ureq::post("https://api.opensubtitles.com/api/v1/download")
+                    .set("Api-Key", key)
+                    .set("User-Agent", "Muvrix v0.1.2")
+                    .set("Accept", "application/json")
+                    .set("Accept-Encoding", "identity")
+                    .set("Content-Type", "application/json")
+                    .send_string(&payload)
+                    .map_err(Box::new)
+            })?;
         let raw_json = read_response_text(resp)?;
         let val: serde_json::Value =
             serde_json::from_str(&raw_json).map_err(|e| format!("Invalid download JSON: {e}"))?;

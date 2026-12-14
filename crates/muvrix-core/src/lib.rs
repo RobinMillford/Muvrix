@@ -29,8 +29,8 @@ pub use database::{
 };
 pub use devices_and_cast::{
     cast_url_to_chromecast, cast_url_to_dlna, cast_url_to_renderer, detect_local_media_devices,
-    discover_cast_renderers, discover_chromecast_renderers, discover_dlna_renderers,
-    CastProtocol, CastRenderer, DetectedMediaDevice, LocalMediaCastServer, MediaDeviceKind,
+    discover_cast_renderers, discover_chromecast_renderers, discover_dlna_renderers, CastProtocol,
+    CastRenderer, DetectedMediaDevice, LocalMediaCastServer, MediaDeviceKind,
 };
 pub use error::{MuvrixError, Result};
 pub use history::{
