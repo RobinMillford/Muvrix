@@ -918,9 +918,11 @@ impl MuvrixApp {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if icons::icon_button(ui, Icon::Close, "Close queue drawer (P)")
-                                        .clicked()
-                                    {
+                                    let close_tip = self.keybindings.with_label(
+                                        "Close queue drawer",
+                                        crate::app::actions::PlayerAction::TogglePlaylistDrawer,
+                                    );
+                                    if icons::icon_button(ui, Icon::Close, &close_tip).clicked() {
                                         self.show_playlist_drawer = false;
                                     }
                                     if icons::icon_button(ui, Icon::Shuffle, "Shuffle queue")

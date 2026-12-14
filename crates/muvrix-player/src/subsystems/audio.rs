@@ -244,6 +244,8 @@ impl AudioSubsystem {
             AudioChannelsSetting::Mono => "mono",
             AudioChannelsSetting::Stereo => "stereo",
             AudioChannelsSetting::ReverseStereo => "reverse-stereo",
+            AudioChannelsSetting::Surround51 => "5.1",
+            AudioChannelsSetting::Surround71 => "7.1",
         };
         handle.set_property_string("audio-channels", val)
     }

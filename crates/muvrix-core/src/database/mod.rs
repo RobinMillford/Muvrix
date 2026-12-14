@@ -405,6 +405,11 @@ impl DatabaseManager {
         Repository::delete_connection(&conn, id).map_err(DatabaseError::Sqlite)
     }
 
+    pub fn update_connection(&self, nc: &NetworkConnection) -> DbResult<()> {
+        let conn = self.conn.lock().map_err(|_| DatabaseError::LockPoisoned)?;
+        Repository::update_connection(&conn, nc).map_err(DatabaseError::Sqlite)
+    }
+
     pub fn find_connection_by_endpoint(
         &self,
         protocol: &str,

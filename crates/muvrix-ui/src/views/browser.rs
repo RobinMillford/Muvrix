@@ -679,162 +679,137 @@ impl MuvrixApp {
         });
     }
 
-    /// Queries the remote host directory and populates `browsing_entries` for the remote browser view.
-    pub(crate) fn refresh_remote_directory(&mut self, conn: &NetworkConnection) {
+    /// Queries the remote host directory asynchronously and populates `browsing_entries` once finished.
+    pub(crate) fn refresh_remote_directory(
+        &mut self,
+        conn: &NetworkConnection,
+        ctx: &egui::Context,
+    ) {
         let path = if self.browsing_path.is_empty() {
             "/".to_string()
         } else {
             self.browsing_path.clone()
         };
+        self.browsing_loading = true;
+        self.browsing_error = None;
 
-        match conn.protocol.to_lowercase().as_str() {
-            "webdav" | "http" | "https" => {
-                let is_https = conn.protocol.to_lowercase() == "https"
-                    || conn.port == 443
-                    || conn.port == 8443;
-                let provider = WebDavProvider::new(
-                    &conn.host,
-                    conn.port,
-                    &path,
-                    is_https,
-                    connection_username(conn),
-                    conn.credential_ref.clone(),
-                    self.network_vault.clone(),
-                );
-                match provider.list_directory(&path) {
-                    Ok(entries) => {
-                        self.browsing_entries = entries;
-                        self.browsing_error = None;
-                    }
-                    Err(e) => {
-                        self.browsing_error = Some(format!("WebDAV: {e}"));
-                    }
+        let conn_owned = conn.clone();
+        let vault = self.network_vault.clone();
+        let host_key_hint = self.network_host_key_input.clone();
+        let db = self.db.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.remote_browse_rx = Some(rx);
+        let repaint = ctx.clone();
+
+        std::thread::spawn(move || {
+            let conn = &conn_owned;
+            let result = match conn.protocol.to_lowercase().as_str() {
+                "webdav" | "http" | "https" => {
+                    let is_https = conn.protocol.to_lowercase() == "https"
+                        || conn.port == 443
+                        || conn.port == 8443;
+                    let provider = WebDavProvider::new(
+                        &conn.host,
+                        conn.port,
+                        &path,
+                        is_https,
+                        connection_username(conn),
+                        conn.credential_ref.clone(),
+                        vault,
+                    );
+                    provider
+                        .list_directory(&path)
+                        .map_err(|e| format!("WebDAV: {e}"))
                 }
-            }
-            "sftp" => {
-                let provider = SftpProvider::new(
-                    &conn.host,
-                    conn.port,
-                    &path,
-                    &connection_username(conn).unwrap_or_default(),
-                    conn.credential_ref.clone(),
-                    None,
-                    if self.network_host_key_input.is_empty() {
-                        None
+                "sftp" => {
+                    let provider = SftpProvider::new(
+                        &conn.host,
+                        conn.port,
+                        &path,
+                        &connection_username(conn).unwrap_or_default(),
+                        conn.credential_ref.clone(),
+                        None,
+                        if host_key_hint.is_empty() {
+                            None
+                        } else {
+                            Some(host_key_hint)
+                        },
+                        vault,
+                    )
+                    .with_database(db);
+                    provider
+                        .list_directory(&path)
+                        .map_err(|e| format!("SFTP: {e}"))
+                }
+                "smb" => {
+                    if let Some(share) = smb_share(&conn.remote_path) {
+                        let provider = SmbProvider::new(
+                            &conn.host,
+                            conn.port,
+                            &share,
+                            &path,
+                            connection_username(conn),
+                            None,
+                            conn.credential_ref.clone(),
+                            conn.is_anonymous,
+                            vault,
+                        );
+                        provider
+                            .list_directory(&path)
+                            .map_err(|e| format!("SMB: {e}"))
                     } else {
-                        Some(self.network_host_key_input.clone())
-                    },
-                    self.network_vault.clone(),
-                );
-                match provider.list_directory(&path) {
-                    Ok(entries) => {
-                        self.browsing_entries = entries;
-                        self.browsing_error = None;
-                    }
-                    Err(e) => {
-                        self.browsing_error = Some(format!("SFTP: {e}"));
+                        Err("SMB connection has no share in its remote path".to_string())
                     }
                 }
-            }
-            "smb" => {
-                let Some(share) = smb_share(&conn.remote_path) else {
-                    self.browsing_error =
-                        Some("SMB connection has no share in its remote path".to_string());
-                    return;
-                };
-                let provider = SmbProvider::new(
-                    &conn.host,
-                    conn.port,
-                    &share,
-                    &path,
-                    connection_username(conn),
-                    None,
-                    conn.credential_ref.clone(),
-                    conn.is_anonymous,
-                    self.network_vault.clone(),
-                );
-                match provider.list_directory(&path) {
-                    Ok(entries) => {
-                        self.browsing_entries = entries;
-                        self.browsing_error = None;
-                    }
-                    Err(e) => {
-                        self.browsing_error = Some(format!("SMB: {e}"));
-                    }
+                "nfs" => {
+                    let provider = NfsProvider::new(
+                        &conn.host,
+                        conn.port,
+                        &conn.remote_path,
+                        NfsVersion::V4,
+                        connection_username(conn),
+                        conn.credential_ref.clone(),
+                        vault,
+                    );
+                    provider
+                        .list_directory(&path)
+                        .map_err(|e| format!("NFS: {e}"))
                 }
-            }
-            "nfs" => {
-                let provider = NfsProvider::new(
-                    &conn.host,
-                    conn.port,
-                    &conn.remote_path,
-                    NfsVersion::V4,
-                    connection_username(conn),
-                    conn.credential_ref.clone(),
-                    self.network_vault.clone(),
-                );
-                match provider.list_directory(&path) {
-                    Ok(entries) => {
-                        self.browsing_entries = entries;
-                        self.browsing_error = None;
-                    }
-                    Err(e) => {
-                        self.browsing_error = Some(format!("NFS: {e}"));
-                    }
+                "jellyfin" => {
+                    let token = conn.credential_ref.as_deref().and_then(|cr| vault.get(cr));
+                    let is_https = conn.port == 8920 || conn.port == 443;
+                    let provider = JellyfinProvider::new(
+                        &conn.host,
+                        conn.port,
+                        is_https,
+                        token,
+                        conn.credential_ref.clone(),
+                        None,
+                        vault,
+                    );
+                    provider
+                        .list_directory(&path)
+                        .map_err(|e| format!("Jellyfin: {e}"))
                 }
-            }
-            "jellyfin" => {
-                let token = conn
-                    .credential_ref
-                    .as_deref()
-                    .and_then(|cr| self.network_vault.get(cr));
-                let is_https = conn.port == 8920 || conn.port == 443;
-                let provider = JellyfinProvider::new(
-                    &conn.host,
-                    conn.port,
-                    is_https,
-                    token,
-                    conn.credential_ref.clone(),
-                    None,
-                    self.network_vault.clone(),
-                );
-                match provider.list_directory(&path) {
-                    Ok(entries) => {
-                        self.browsing_entries = entries;
-                        self.browsing_error = None;
-                    }
-                    Err(e) => {
-                        self.browsing_error = Some(format!("Jellyfin: {e}"));
-                    }
+                "plex" => {
+                    let token = conn.credential_ref.as_deref().and_then(|cr| vault.get(cr));
+                    let is_https = conn.port == 443;
+                    let provider = PlexProvider::new(
+                        &conn.host,
+                        conn.port,
+                        is_https,
+                        token,
+                        conn.credential_ref.clone(),
+                        vault,
+                    );
+                    provider
+                        .list_directory(&path)
+                        .map_err(|e| format!("Plex: {e}"))
                 }
-            }
-            "plex" => {
-                let token = conn
-                    .credential_ref
-                    .as_deref()
-                    .and_then(|cr| self.network_vault.get(cr));
-                let is_https = conn.port == 443;
-                let provider = PlexProvider::new(
-                    &conn.host,
-                    conn.port,
-                    is_https,
-                    token,
-                    conn.credential_ref.clone(),
-                    self.network_vault.clone(),
-                );
-                match provider.list_directory(&path) {
-                    Ok(entries) => {
-                        self.browsing_entries = entries;
-                        self.browsing_error = None;
-                    }
-                    Err(e) => {
-                        self.browsing_error = Some(format!("Plex: {e}"));
-                    }
-                }
-            }
-            _ => {
-                self.browsing_error = Some(format!("Unsupported protocol: {}", conn.protocol));
-            }
-        }
+                _ => Err(format!("Unsupported protocol: {}", conn.protocol)),
+            };
+            let _ = tx.send((conn_owned.id, path, result));
+            repaint.request_repaint();
+        });
     }
 }

@@ -81,7 +81,74 @@ impl MuvrixApp {
                 );
             });
 
-            ui.add_space(8.0);
+            ui.add_space(6.0);
+
+            // Hardware Decoder & Deinterlacing
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Hardware Decoder (hwdec):");
+                let current_hwdec = if self.hwdec_mode.trim().is_empty() {
+                    "auto".to_string()
+                } else {
+                    self.hwdec_mode.clone()
+                };
+                let hwdec_label = match current_hwdec.as_str() {
+                    "auto" => "Auto (Platform Ladder)",
+                    "auto-safe" => "Auto Safe",
+                    "vaapi" => "VA-API (Linux Zero-Copy)",
+                    "vaapi-copy" => "VA-API (Copy-Back)",
+                    "nvdec" => "NVDEC (NVIDIA)",
+                    "nvdec-copy" => "NVDEC (Copy-Back)",
+                    "vulkan" => "Vulkan Video",
+                    "vulkan-copy" => "Vulkan Video (Copy-Back)",
+                    "videotoolbox" => "VideoToolbox (macOS)",
+                    "d3d11va" => "D3D11VA (Windows)",
+                    "no" => "Software Only (CPU)",
+                    other => other,
+                };
+                let mut next_hwdec: Option<&'static str> = None;
+                egui::ComboBox::from_id_salt("video_hwdec_combo")
+                    .selected_text(hwdec_label)
+                    .show_ui(ui, |ui| {
+                        let modes = [
+                            ("auto", "Auto (Platform Ladder)"),
+                            ("auto-safe", "Auto Safe"),
+                            ("vaapi", "VA-API (Linux Zero-Copy)"),
+                            ("vaapi-copy", "VA-API (Copy-Back)"),
+                            ("nvdec", "NVDEC (NVIDIA)"),
+                            ("nvdec-copy", "NVDEC (Copy-Back)"),
+                            ("vulkan", "Vulkan Video"),
+                            ("vulkan-copy", "Vulkan Video (Copy-Back)"),
+                            ("videotoolbox", "VideoToolbox (macOS)"),
+                            ("d3d11va", "D3D11VA (Windows)"),
+                            ("no", "Software Only (CPU)"),
+                        ];
+                        for (val, label) in modes {
+                            if ui.selectable_label(current_hwdec == val, label).clicked() {
+                                next_hwdec = Some(val);
+                            }
+                        }
+                    });
+                if let Some(mode) = next_hwdec {
+                    self.hwdec_mode = mode.to_string();
+                    self.decode_policy = muvrix_player::DecodePolicy::for_current_with_preference(
+                        self.native_display_kind.is_some(),
+                        Some(&self.hwdec_mode),
+                    );
+                    let _ = self
+                        .controller
+                        .handle()
+                        .set_property_string("hwdec", self.decode_policy.initial_mode());
+                    self.save_media_settings();
+                }
+
+                ui.label(
+                    RichText::new(format!("Active: {}", self.controller.hwdec_current()))
+                        .size(11.0)
+                        .color(BrandPalette::SECONDARY_TEXT),
+                );
+            });
+
+            ui.add_space(6.0);
 
             // Subsection A: Anime4K Preset & Quality
             ui.label(RichText::new("A. Anime4K v4.0.1 Upscaler Preset:").strong().size(12.5));
@@ -151,8 +218,19 @@ impl MuvrixApp {
                 let text_edit = ui.add(
                     egui::TextEdit::singleline(&mut self.custom_shader_path_input)
                         .hint_text("Absolute path to .glsl or .hook file")
-                        .desired_width(320.0),
+                        .desired_width(280.0),
                 );
+
+                if ui.button("Browse...").clicked() {
+                    if let Some(file) = rfd::FileDialog::new()
+                        .set_title("Select GLSL / Hook Shader")
+                        .add_filter("GLSL Shaders", &["glsl", "hook"])
+                        .pick_file()
+                    {
+                        self.custom_shader_path_input = file.to_string_lossy().to_string();
+                        self.custom_shader_error = None;
+                    }
+                }
 
                 if ui.button("＋ Add Shader").clicked() || (text_edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                     let path = self.custom_shader_path_input.trim().to_string();
@@ -364,6 +442,11 @@ impl MuvrixApp {
                         adj_changed = true;
                     }
                 }
+                ui.add_space(10.0);
+                if ui.checkbox(&mut self.deinterlace, "Deinterlace").changed() {
+                    let _ = self.controller.set_deinterlace(self.deinterlace);
+                    self.save_media_settings();
+                }
             });
 
             ui.add_space(8.0);
@@ -381,8 +464,13 @@ impl MuvrixApp {
                         let ratios = [
                             ("auto", "Auto / Native"),
                             ("16:9", "16:9 Widescreen"),
+                            ("16:10", "16:10 WUXGA"),
                             ("4:3", "4:3 Standard"),
-                            ("2.35:1", "2.35:1 Cinematic"),
+                            ("5:4", "5:4 Monitor"),
+                            ("21:9", "21:9 Ultrawide"),
+                            ("2.21:1", "2.21:1 Anamorphic"),
+                            ("2.35:1", "2.35:1 Scope"),
+                            ("2.39:1", "2.39:1 Modern Scope"),
                             ("1:1", "1:1 Square"),
                         ];
                         for (val, desc) in ratios {
@@ -459,10 +547,13 @@ impl MuvrixApp {
                             ToneMappingAlgorithm::Mobius,
                             ToneMappingAlgorithm::Reinhard,
                             ToneMappingAlgorithm::Hable,
+                            ToneMappingAlgorithm::Gamma,
                             ToneMappingAlgorithm::Bt2390,
                             ToneMappingAlgorithm::Bt2446a,
                             ToneMappingAlgorithm::Spline,
                             ToneMappingAlgorithm::Linear,
+                            ToneMappingAlgorithm::St2094_40,
+                            ToneMappingAlgorithm::St2094_10,
                         ];
                         for alg in algorithms {
                             if ui.selectable_label(self.video_settings.tone_mapping == alg, alg.as_str()).clicked() {
@@ -484,7 +575,9 @@ impl MuvrixApp {
                             GamutMappingMode::Perceptual,
                             GamutMappingMode::Relative,
                             GamutMappingMode::Saturation,
+                            GamutMappingMode::Absolute,
                             GamutMappingMode::Desaturate,
+                            GamutMappingMode::Darken,
                             GamutMappingMode::Linear,
                         ];
                         for m in modes {
@@ -503,22 +596,25 @@ impl MuvrixApp {
                     TargetTrc::Srgb => "sRGB (Standard)",
                     TargetTrc::Bt1886 => "BT.1886 (HDTV)",
                     TargetTrc::Gamma22 => "Gamma 2.2",
+                    TargetTrc::Gamma24 => "Gamma 2.4",
                     TargetTrc::Linear => "Linear Light",
-                    TargetTrc::Pq => "PQ (Native HDR - Deferred)",
-                    TargetTrc::Hlg => "HLG (Native HDR - Deferred)",
-                    _ => self.video_settings.target_trc.as_str(),
+                    TargetTrc::Pq => "PQ (ST.2084 HDR)",
+                    TargetTrc::Hlg => "HLG (Hybrid Log-Gamma)",
                 };
                 egui::ComboBox::from_id_salt("target_trc_combo")
                     .selected_text(trc_label)
                     .show_ui(ui, |ui| {
-                        let sdr_trcs = [
+                        let all_trcs = [
                             (TargetTrc::Auto, "Auto (SDR Default)"),
                             (TargetTrc::Srgb, "sRGB (Standard PC)"),
                             (TargetTrc::Bt1886, "BT.1886 (Rec.709 Video)"),
                             (TargetTrc::Gamma22, "Gamma 2.2"),
+                            (TargetTrc::Gamma24, "Gamma 2.4 (Reference Studio)"),
                             (TargetTrc::Linear, "Linear Light"),
+                            (TargetTrc::Pq, "PQ (ST.2084 HDR)"),
+                            (TargetTrc::Hlg, "HLG (Hybrid Log-Gamma)"),
                         ];
-                        for (trc, lbl) in sdr_trcs {
+                        for (trc, lbl) in all_trcs {
                             if ui.selectable_label(self.video_settings.target_trc == trc, lbl).clicked() {
                                 self.video_settings.target_trc = trc;
                                 adj_changed = true;

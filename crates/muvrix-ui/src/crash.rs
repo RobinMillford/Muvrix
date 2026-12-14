@@ -8,6 +8,30 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const CRASH_EXTENSION: &str = "crash";
 
 pub fn data_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            if !local.trim().is_empty() {
+                return PathBuf::from(local).join("Muvrix");
+            }
+        }
+        if let Ok(roaming) = std::env::var("APPDATA") {
+            if !roaming.trim().is_empty() {
+                return PathBuf::from(roaming).join("Muvrix");
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("Muvrix");
+        }
+    }
+
     if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
         if !xdg.trim().is_empty() {
             return PathBuf::from(xdg).join("muvrix");

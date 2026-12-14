@@ -23,7 +23,7 @@ RUN apt-get update -qq && \
         curl ca-certificates xz-utils git nasm \
         libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev libavdevice-dev \
         libswresample-dev libswscale-dev \
-        libass-dev libvorbis-dev libopus-dev libogg-dev \
+        libass-dev libbs2b-dev libvorbis-dev libopus-dev libogg-dev \
         liblcms2-dev libvulkan-dev glslang-tools libshaderc-dev spirv-tools \
         libdrm-dev libxkbcommon-dev libwayland-dev wayland-protocols \
         libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxss-dev libxv-dev \

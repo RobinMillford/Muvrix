@@ -39,6 +39,18 @@ fn default_stream_max_retries() -> u32 {
     5
 }
 
+fn default_gapless_mode() -> String {
+    "yes".to_string()
+}
+
+fn default_hwdec_mode() -> String {
+    "auto".to_string()
+}
+
+fn default_osd_autohide_ms() -> u64 {
+    3000
+}
+
 /// Audio channel routing mode for the playback engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -49,6 +61,8 @@ pub enum AudioChannelsSetting {
     Mono,
     Stereo,
     ReverseStereo,
+    Surround51,
+    Surround71,
 }
 
 impl AudioChannelsSetting {
@@ -59,6 +73,8 @@ impl AudioChannelsSetting {
             Self::Mono => "Mono",
             Self::Stereo => "Stereo",
             Self::ReverseStereo => "Reversed Stereo",
+            Self::Surround51 => "5.1 Surround",
+            Self::Surround71 => "7.1 Surround",
         }
     }
 
@@ -71,6 +87,8 @@ impl AudioChannelsSetting {
             Self::ReverseStereo => {
                 "Swap left and right audio channels for inverted speaker/headphone setups."
             }
+            Self::Surround51 => "Configure 5.1 multi-channel surround speaker layout.",
+            Self::Surround71 => "Configure 7.1 multi-channel surround speaker layout.",
         }
     }
 
@@ -81,6 +99,8 @@ impl AudioChannelsSetting {
             Self::Mono => "mono",
             Self::Stereo => "stereo",
             Self::ReverseStereo => "stereo",
+            Self::Surround51 => "5.1",
+            Self::Surround71 => "7.1",
         }
     }
 
@@ -98,6 +118,7 @@ pub enum ThemeMode {
     Dark,
     Light,
     Amoled,
+    Custom,
 }
 
 /// Accent color used by the shell.
@@ -112,6 +133,187 @@ pub enum AccentColor {
     Green,
     Orange,
     Red,
+}
+
+/// Action mapped to a pointer click or side button in the player viewport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MouseButtonAction {
+    #[default]
+    None,
+    PlayPause,
+    ToggleFullscreen,
+    ToggleMute,
+    ToggleControls,
+    SeekForward,
+    SeekBackward,
+    NextTrack,
+    PreviousTrack,
+    Screenshot,
+}
+
+impl MouseButtonAction {
+    pub const ALL: &'static [MouseButtonAction] = &[
+        Self::None,
+        Self::PlayPause,
+        Self::ToggleFullscreen,
+        Self::ToggleMute,
+        Self::ToggleControls,
+        Self::SeekForward,
+        Self::SeekBackward,
+        Self::NextTrack,
+        Self::PreviousTrack,
+        Self::Screenshot,
+    ];
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::None => "Do Nothing",
+            Self::PlayPause => "Play / Pause",
+            Self::ToggleFullscreen => "Toggle Fullscreen",
+            Self::ToggleMute => "Mute / Unmute",
+            Self::ToggleControls => "Show / Hide Controls",
+            Self::SeekForward => "Seek Forward",
+            Self::SeekBackward => "Seek Backward",
+            Self::NextTrack => "Next Track",
+            Self::PreviousTrack => "Previous Track",
+            Self::Screenshot => "Take Screenshot",
+        }
+    }
+}
+
+/// Action mapped to mouse wheel or trackpad scroll gestures over the video viewport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WheelAction {
+    #[default]
+    None,
+    Volume,
+    Seek,
+    Speed,
+}
+
+impl WheelAction {
+    pub const ALL: &'static [WheelAction] = &[Self::None, Self::Volume, Self::Seek, Self::Speed];
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::None => "Do Nothing",
+            Self::Volume => "Adjust Volume",
+            Self::Seek => "Seek Timeline",
+            Self::Speed => "Adjust Playback Speed",
+        }
+    }
+}
+
+/// User-configurable pointer button and trackpad gesture bindings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MouseBindingsConfig {
+    #[serde(default = "default_single_click_action")]
+    pub single_click: MouseButtonAction,
+    #[serde(default = "default_double_click_action")]
+    pub double_click: MouseButtonAction,
+    #[serde(default = "default_middle_click_action")]
+    pub middle_click: MouseButtonAction,
+    #[serde(default = "default_side_back_action")]
+    pub side_back: MouseButtonAction,
+    #[serde(default = "default_side_forward_action")]
+    pub side_forward: MouseButtonAction,
+    #[serde(default = "default_wheel_vertical_action")]
+    pub wheel_vertical: WheelAction,
+    #[serde(default = "default_wheel_horizontal_action")]
+    pub wheel_horizontal: WheelAction,
+    #[serde(default = "default_true")]
+    pub pinch_to_zoom: bool,
+    #[serde(default)]
+    pub invert_wheel_y: bool,
+    #[serde(default)]
+    pub trackpad_swipe_track: bool,
+    #[serde(default = "default_wheel_volume_step")]
+    pub wheel_volume_step: f64,
+    #[serde(default = "default_wheel_seek_secs")]
+    pub wheel_seek_secs: f64,
+}
+
+fn default_single_click_action() -> MouseButtonAction {
+    MouseButtonAction::PlayPause
+}
+fn default_double_click_action() -> MouseButtonAction {
+    MouseButtonAction::ToggleFullscreen
+}
+fn default_middle_click_action() -> MouseButtonAction {
+    MouseButtonAction::ToggleMute
+}
+fn default_side_back_action() -> MouseButtonAction {
+    MouseButtonAction::PreviousTrack
+}
+fn default_side_forward_action() -> MouseButtonAction {
+    MouseButtonAction::NextTrack
+}
+fn default_wheel_vertical_action() -> WheelAction {
+    WheelAction::Volume
+}
+fn default_wheel_horizontal_action() -> WheelAction {
+    WheelAction::Seek
+}
+fn default_wheel_volume_step() -> f64 {
+    2.5
+}
+fn default_wheel_seek_secs() -> f64 {
+    5.0
+}
+
+impl Default for MouseBindingsConfig {
+    fn default() -> Self {
+        Self {
+            single_click: default_single_click_action(),
+            double_click: default_double_click_action(),
+            middle_click: default_middle_click_action(),
+            side_back: default_side_back_action(),
+            side_forward: default_side_forward_action(),
+            wheel_vertical: default_wheel_vertical_action(),
+            wheel_horizontal: default_wheel_horizontal_action(),
+            pinch_to_zoom: true,
+            invert_wheel_y: false,
+            trackpad_swipe_track: false,
+            wheel_volume_step: default_wheel_volume_step(),
+            wheel_seek_secs: default_wheel_seek_secs(),
+        }
+    }
+}
+
+/// ReplayGain normalization policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayGainMode {
+    #[default]
+    Off,
+    Track,
+    Album,
+}
+
+impl ReplayGainMode {
+    pub const ALL: &'static [ReplayGainMode] = &[Self::Off, Self::Track, Self::Album];
+
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Track => "Track Gain",
+            Self::Album => "Album Gain",
+        }
+    }
+
+    pub fn mpv_value(&self) -> &'static str {
+        match self {
+            Self::Off => "no",
+            Self::Track => "track",
+            Self::Album => "album",
+        }
+    }
+}
+
+fn default_ytdl_format() -> String {
+    "bestvideo+bestaudio/best".to_string()
 }
 
 /// Top-level persisted multimedia and engine configuration.
@@ -143,10 +345,46 @@ pub struct PersistedMediaSettings {
     pub default_audio_delay_ms: i32,
     #[serde(default = "default_audio_boost_cap")]
     pub volume_boost_cap: i32,
+    #[serde(default = "default_gapless_mode")]
+    pub gapless_audio_mode: String,
+    #[serde(default = "default_hwdec_mode")]
+    pub hwdec_mode: String,
+    #[serde(default)]
+    pub deinterlace: bool,
+    #[serde(default = "default_osd_autohide_ms")]
+    pub osd_autohide_ms: u64,
+    #[serde(default)]
+    pub mouse_bindings: MouseBindingsConfig,
+    #[serde(default)]
+    pub borderless_window: bool,
+    #[serde(default = "default_true")]
+    pub system_tray_enabled: bool,
+    #[serde(default = "default_true")]
+    pub ytdl_enabled: bool,
+    #[serde(default = "default_ytdl_format")]
+    pub ytdl_format: String,
+    #[serde(default)]
+    pub ytdl_cookies_browser: String,
+    #[serde(default)]
+    pub ytdl_custom_path: String,
+    #[serde(default)]
+    pub audio_spdif: String,
+    #[serde(default)]
+    pub audio_exclusive: bool,
+    #[serde(default)]
+    pub replaygain_mode: ReplayGainMode,
+    #[serde(default)]
+    pub replaygain_preamp_db: f64,
+    #[serde(default)]
+    pub replaygain_clip: bool,
+    #[serde(default)]
+    pub opensubtitles_api_key: String,
     #[serde(default = "default_true")]
     pub background_audio: bool,
     #[serde(default)]
     pub verbose_logging: bool,
+    #[serde(default)]
+    pub reduce_motion: bool,
     #[serde(default = "default_stream_buffer_mb")]
     pub stream_buffer_mb: u32,
     #[serde(default = "default_stream_back_buffer_mb")]
@@ -176,8 +414,26 @@ impl Default for PersistedMediaSettings {
             preferred_audio_languages: String::new(),
             default_audio_delay_ms: 0,
             volume_boost_cap: 30,
+            gapless_audio_mode: default_gapless_mode(),
+            hwdec_mode: default_hwdec_mode(),
+            deinterlace: false,
+            osd_autohide_ms: default_osd_autohide_ms(),
+            mouse_bindings: MouseBindingsConfig::default(),
+            borderless_window: false,
+            system_tray_enabled: true,
+            ytdl_enabled: true,
+            ytdl_format: default_ytdl_format(),
+            ytdl_cookies_browser: String::new(),
+            ytdl_custom_path: String::new(),
+            audio_spdif: String::new(),
+            audio_exclusive: false,
+            replaygain_mode: ReplayGainMode::Off,
+            replaygain_preamp_db: 0.0,
+            replaygain_clip: false,
+            opensubtitles_api_key: String::new(),
             background_audio: true,
             verbose_logging: false,
+            reduce_motion: false,
             stream_buffer_mb: 150,
             stream_back_buffer_mb: 50,
             stream_readahead_secs: 10,

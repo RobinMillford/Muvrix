@@ -17,7 +17,7 @@ impl MuvrixApp {
                         );
                         ui.label(
                             RichText::new(
-                                "Edit mpv.conf or input.conf in Muvrix's config directory. Applying mpv.conf issues load-config-file.",
+                                "Edit mpv.conf (loaded automatically on startup and on Save & Apply) or input.conf in Muvrix's config directory. Active UI hotkeys are managed in Settings -> Shortcuts.",
                             )
                             .size(11.5)
                             .color(BrandPalette::SECONDARY_TEXT),
@@ -35,6 +35,15 @@ impl MuvrixApp {
                                 self.config_editor_loaded = false;
                                 self.ensure_config_editor_loaded();
                             }
+                            if ui.button("Clear").on_hover_text("Clear editor buffer (Save & Apply to persist)").clicked() {
+                                self.config_editor_text.clear();
+                                self.config_editor_status = "Buffer cleared — click Save & Apply to write".to_string();
+                            }
+                            ui.label(
+                                RichText::new(format!("{} lines", self.config_editor_text.lines().count()))
+                                    .size(10.5)
+                                    .color(BrandPalette::MUTED_TEXT),
+                            );
                         });
                         ui.add_space(4.0);
                         ui.add(

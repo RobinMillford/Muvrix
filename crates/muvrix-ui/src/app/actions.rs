@@ -210,6 +210,7 @@ pub enum PlayerAction {
     /// VLC's `T`.
     ShowPlaybackPosition,
     OpenFile,
+    OpenStreamUrl,
 
     // Advanced
     ShowShortcutHelp,
@@ -328,6 +329,7 @@ impl PlayerAction {
         PlayerAction::ShowPlaybackPosition,
         PlayerAction::ExportDiagnostics,
         PlayerAction::OpenFile,
+        PlayerAction::OpenStreamUrl,
         PlayerAction::ShowShortcutHelp,
         PlayerAction::ReloadMedia,
         PlayerAction::ResetVideoAdjustments,
@@ -500,6 +502,7 @@ impl PlayerAction {
             | A::ToggleStatistics
             | A::ShowPlaybackPosition
             | A::ExportDiagnostics
+            | A::OpenStreamUrl
             | A::ReloadMedia
             | A::ResetVideoAdjustments => ShortcutCategory::Advanced,
         }
@@ -620,6 +623,7 @@ impl PlayerAction {
             A::ToggleStatistics => "Toggle Playback Statistics",
             A::ShowPlaybackPosition => "Show Playback Position",
             A::OpenFile => "Open Media File",
+            A::OpenStreamUrl => "Open Stream URL",
             A::ShowShortcutHelp => "Keyboard Shortcut Help",
             A::ReloadMedia => "Reload Current Media",
             A::ResetVideoAdjustments => "Reset Video Adjustments",
@@ -632,6 +636,30 @@ impl MuvrixApp {
     pub fn push_osd(&mut self, text: impl Into<String>) {
         self.osd_notice = Some((text.into(), Instant::now()));
         self.last_mouse_activity = Instant::now();
+    }
+
+    pub fn push_center_feedback(&mut self, icon: crate::icons::Icon, text: impl Into<String>) {
+        self.center_feedback = Some((icon, text.into(), Instant::now()));
+    }
+
+    pub fn execute_mouse_action(
+        &mut self,
+        action: muvrix_player::MouseButtonAction,
+        ctx: &egui::Context,
+    ) {
+        use muvrix_player::MouseButtonAction as M;
+        match action {
+            M::None => {}
+            M::PlayPause => self.execute_player_action(PlayerAction::PlayPause, ctx),
+            M::ToggleFullscreen => self.execute_player_action(PlayerAction::ToggleFullscreen, ctx),
+            M::ToggleMute => self.execute_player_action(PlayerAction::ToggleMute, ctx),
+            M::ToggleControls => self.execute_player_action(PlayerAction::ToggleControls, ctx),
+            M::SeekForward => self.execute_player_action(PlayerAction::SeekForwardShort, ctx),
+            M::SeekBackward => self.execute_player_action(PlayerAction::SeekBackwardShort, ctx),
+            M::NextTrack => self.execute_player_action(PlayerAction::NextMedia, ctx),
+            M::PreviousTrack => self.execute_player_action(PlayerAction::PreviousMedia, ctx),
+            M::Screenshot => self.execute_player_action(PlayerAction::Screenshot, ctx),
+        }
     }
 
     /// Executes one centralized player action.
@@ -661,19 +689,23 @@ impl MuvrixApp {
                     return;
                 }
                 self.toggle_pause();
-                self.push_osd(if self.controller.is_paused() {
-                    "⏸ Paused"
+                if self.controller.is_paused() {
+                    self.push_osd("⏸ Paused");
+                    self.push_center_feedback(crate::icons::Icon::Pause, "Paused");
                 } else {
-                    "Playing"
-                });
+                    self.push_osd("Playing");
+                    self.push_center_feedback(crate::icons::Icon::Play, "Playing");
+                }
             }
             A::Play => {
                 let _ = self.controller.play();
                 self.push_osd("Playing");
+                self.push_center_feedback(crate::icons::Icon::Play, "Playing");
             }
             A::Pause => {
                 let _ = self.controller.pause();
                 self.push_osd("⏸ Paused");
+                self.push_center_feedback(crate::icons::Icon::Pause, "Paused");
             }
             A::Stop => {
                 // Keep the title so Play can restart it and Ctrl+R can reload
@@ -686,9 +718,11 @@ impl MuvrixApp {
             }
             A::NextMedia => {
                 let _ = self.controller.playlist_next();
+                self.controller.prefetch_next_track();
             }
             A::PreviousMedia => {
                 let _ = self.controller.playlist_prev();
+                self.controller.prefetch_next_track();
             }
             A::ToggleRepeatMode => {
                 self.cycle_repeat_mode();
@@ -848,15 +882,18 @@ impl MuvrixApp {
                     }
                 }
                 let _ = self.controller.toggle_mute();
-                self.push_osd(if self.controller.is_muted() {
-                    "Muted"
+                if self.controller.is_muted() {
+                    self.push_osd("Muted");
+                    self.push_center_feedback(crate::icons::Icon::VolumeMuted, "Muted");
                 } else {
-                    "Unmuted"
-                });
+                    self.push_osd("Unmuted");
+                    self.push_center_feedback(crate::icons::Icon::VolumeHigh, "Unmuted");
+                }
             }
             A::Unmute => {
                 let _ = self.controller.set_mute(false);
                 self.push_osd("Unmuted");
+                self.push_center_feedback(crate::icons::Icon::VolumeHigh, "Unmuted");
             }
             A::RestoreVolume => {
                 if let Some(volume) = self.pre_mute_volume {
@@ -1150,12 +1187,41 @@ impl MuvrixApp {
                 self.push_osd(text);
             }
             A::OpenFile => self.open_file_dialog(),
+            A::OpenStreamUrl => {
+                self.player_empty_url_input_open = !self.player_empty_url_input_open;
+                self.current_view = AppView::Player;
+            }
             A::ShowShortcutHelp => {
                 self.show_shortcuts = !self.show_shortcuts;
             }
             A::ReloadMedia => self.reload_current_media(),
             A::ResetVideoAdjustments => match self.controller.reset_video_adjustments() {
-                Ok(()) => self.push_osd("Video adjustments reset"),
+                Ok(()) => {
+                    let keep_tone = self.video_settings.tone_mapping;
+                    let keep_trc = self.video_settings.target_trc;
+                    let keep_prim = self.video_settings.target_prim;
+                    let keep_gamut = self.video_settings.gamut_mapping;
+                    let keep_peak = self.video_settings.target_peak;
+                    let keep_boost = self.video_settings.tone_mapping_max_boost;
+                    let keep_compute_peak = self.video_settings.hdr_compute_peak;
+                    let keep_active_shaders = self.video_settings.active_shaders.clone();
+                    let keep_custom_shaders = self.video_settings.custom_shaders.clone();
+                    self.video_settings = muvrix_player::VideoAdjustmentSettings {
+                        tone_mapping: keep_tone,
+                        target_trc: keep_trc,
+                        target_prim: keep_prim,
+                        gamut_mapping: keep_gamut,
+                        target_peak: keep_peak,
+                        tone_mapping_max_boost: keep_boost,
+                        hdr_compute_peak: keep_compute_peak,
+                        active_shaders: keep_active_shaders,
+                        custom_shaders: keep_custom_shaders,
+                        ..muvrix_player::VideoAdjustmentSettings::default()
+                    };
+                    self.apply_video_enhancements();
+                    self.save_media_settings();
+                    self.push_osd("Video adjustments reset");
+                }
                 Err(e) => self.push_osd(format!("Reset failed: {e}")),
             },
         }
@@ -1187,6 +1253,12 @@ impl MuvrixApp {
                     crate::app::format_timestamp(target),
                     crate::app::format_timestamp(self.controller.duration())
                 ));
+                let icon = if delta >= 0.0 {
+                    crate::icons::Icon::SeekForward
+                } else {
+                    crate::icons::Icon::SeekBackward
+                };
+                self.push_center_feedback(icon, crate::app::format_timestamp(target));
             }
             Err(e) => self.push_osd(format!("Seek failed: {e}")),
         }
@@ -1345,7 +1417,7 @@ impl MuvrixApp {
         });
     }
 
-    fn capture_screenshot(&mut self, mode: ScreenshotMode) {
+    pub(crate) fn capture_screenshot(&mut self, mode: ScreenshotMode) {
         let dir = std::env::var_os("HOME")
             .map(PathBuf::from)
             .map(|home| home.join("Pictures").join("Muvrix"))

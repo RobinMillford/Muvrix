@@ -49,6 +49,32 @@ fn parse_hex_color(hex: &str, default: Color32) -> Color32 {
     }
 }
 
+fn color_edit_hex_field(ui: &mut egui::Ui, hex: &mut String, default: Color32, allow_alpha: bool) {
+    let mut color = parse_hex_color(hex, default);
+    let picker_resp = if allow_alpha {
+        ui.color_edit_button_srgba(&mut color)
+    } else {
+        let mut srgb = [color.r(), color.g(), color.b()];
+        let resp = ui.color_edit_button_srgb(&mut srgb);
+        color = Color32::from_rgb(srgb[0], srgb[1], srgb[2]);
+        resp
+    };
+    if picker_resp.changed() {
+        *hex = if allow_alpha {
+            format!(
+                "#{:02X}{:02X}{:02X}{:02X}",
+                color.a(),
+                color.r(),
+                color.g(),
+                color.b()
+            )
+        } else {
+            format!("#{:02X}{:02X}{:02X}", color.r(), color.g(), color.b())
+        };
+    }
+    ui.add(egui::TextEdit::singleline(hex).desired_width(85.0));
+}
+
 impl MuvrixApp {
     pub(crate) fn render_settings_subtitles(&mut self, ui: &mut egui::Ui) {
         let prev_styling = self.active_styling.clone();
@@ -253,9 +279,7 @@ impl MuvrixApp {
             // Font Color
             ui.horizontal(|ui| {
                 ui.label("Font Color:     ");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.active_styling.color).desired_width(85.0),
-                );
+                color_edit_hex_field(ui, &mut self.active_styling.color, Color32::WHITE, false);
                 if ui.button("White").clicked() {
                     self.active_styling.color = "#FFFFFF".to_string();
                 }
@@ -285,9 +309,11 @@ impl MuvrixApp {
 
             ui.horizontal(|ui| {
                 ui.label("Border Color:   ");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.active_styling.border_color)
-                        .desired_width(85.0),
+                color_edit_hex_field(
+                    ui,
+                    &mut self.active_styling.border_color,
+                    Color32::BLACK,
+                    true,
                 );
                 if ui.button("Black").clicked() {
                     self.active_styling.border_color = "#000000".to_string();
@@ -313,9 +339,11 @@ impl MuvrixApp {
 
             ui.horizontal(|ui| {
                 ui.label("Shadow Color:   ");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.active_styling.shadow_color)
-                        .desired_width(85.0),
+                color_edit_hex_field(
+                    ui,
+                    &mut self.active_styling.shadow_color,
+                    Color32::from_rgba_unmultiplied(0, 0, 0, 128),
+                    true,
                 );
                 if ui.button("Semi-Black").clicked() {
                     self.active_styling.shadow_color = "#80000000".to_string();
@@ -409,9 +437,11 @@ impl MuvrixApp {
 
                 ui.add_space(12.0);
                 ui.label("Box Background:");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.active_styling.sub_back_color)
-                        .desired_width(85.0),
+                color_edit_hex_field(
+                    ui,
+                    &mut self.active_styling.sub_back_color,
+                    Color32::TRANSPARENT,
+                    true,
                 );
                 if ui.button("None").clicked() {
                     self.active_styling.sub_back_color = "#00000000".to_string();
@@ -530,12 +560,14 @@ impl MuvrixApp {
             });
         });
 
-        // Immediate live synchronization across active playback and persistence
+        // Immediate live synchronization across active playback and debounced persistence
         if self.active_styling != prev_styling {
+            self.active_styling.ass_override =
+                self.active_styling.ass_override_mode != AssOverrideMode::Preserve;
             let _ = self
                 .controller
                 .set_subtitle_styling(self.active_styling.clone());
-            self.save_media_settings();
+            self.schedule_media_settings_save();
             self.status_message = "Subtitle styling synced live to playback engine".to_string();
         }
     }

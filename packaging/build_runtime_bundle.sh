@@ -161,7 +161,7 @@ cd "/tmp/$FFMPEG_SRC"
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:$PREFIX/lib/x86_64-linux-gnu/pkgconfig:$PREFIX/lib:${PKG_CONFIG_PATH:-}"
 ./configure --prefix="$PREFIX" --enable-shared --disable-static \
     --disable-doc --disable-debug --enable-gpl --enable-version3 \
-    --enable-libass --enable-libvorbis --enable-libopus \
+    --enable-libass --enable-libbs2b --enable-libvorbis --enable-libopus \
     --disable-programs >/tmp/ffmpeg-configure.log 2>&1 \
   || { echo "[!] ffmpeg configure FAILED; tail of /tmp/ffmpeg-configure.log:" >&2; tail -n 60 /tmp/ffmpeg-configure.log >&2; exit 1; }
 make -j"$(nproc)" >/tmp/ffmpeg-build.log 2>&1 \

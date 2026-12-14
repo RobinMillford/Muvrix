@@ -55,6 +55,16 @@ impl Bs2bPreset {
         }
     }
 
+    /// FFmpeg `stereotools` crossfeed attenuation fallback when `libbs2b` is not
+    /// compiled into the loaded `libmpv` / `libavfilter` runtime.
+    pub fn fallback_lavfi_filter(&self) -> &'static str {
+        match self {
+            Self::Default => "lavfi=[stereotools=slev=0.84]",
+            Self::ChuMoy => "lavfi=[stereotools=slev=0.76]",
+            Self::JanMeier => "lavfi=[stereotools=slev=0.65]",
+        }
+    }
+
     pub fn description(&self) -> &'static str {
         match self {
             Self::Default => {
@@ -690,6 +700,16 @@ impl EqualizerManager {
     /// When the spectrum visualizer is disabled, visualization-specific analysis filters (`@vis`, `@spec`)
     /// are omitted from the active filter chain, while other user-configured audio DSP remains active.
     pub fn build_filter_string(settings: &EqualizerSettings) -> String {
+        Self::build_filter_string_inner(settings, true)
+    }
+
+    /// Builds the `af` filter graph using FFmpeg's built-in `stereotools` crossfeed
+    /// fallback instead of `bs2b` (for runtimes compiled without `libbs2b`).
+    pub fn build_filter_string_with_crossfeed_fallback(settings: &EqualizerSettings) -> String {
+        Self::build_filter_string_inner(settings, false)
+    }
+
+    fn build_filter_string_inner(settings: &EqualizerSettings, use_bs2b: bool) -> String {
         let mut filters = Vec::new();
 
         if settings.is_enabled {
@@ -749,10 +769,14 @@ impl EqualizerManager {
         }
 
         if settings.crossfeed_enabled {
-            filters.push(format!(
-                "bs2b=profile={}",
-                settings.crossfeed_preset.mpv_profile()
-            ));
+            if use_bs2b {
+                filters.push(format!(
+                    "bs2b=profile={}",
+                    settings.crossfeed_preset.mpv_profile()
+                ));
+            } else {
+                filters.push(settings.crossfeed_preset.fallback_lavfi_filter().to_string());
+            }
         }
 
         match settings.effective_normalization_mode() {
@@ -783,15 +807,47 @@ impl EqualizerManager {
     /// Builds a unified mpv `af` audio filter graph string including channel routing (pan),
     /// preamp, equalizer biquads, Bauer crossfeed, and dynamic normalization.
     pub fn build_unified_filter_string(settings: &EqualizerSettings, needs_pan: bool) -> String {
+        Self::build_unified_filter_string_inner(settings, needs_pan, true)
+    }
+
+    /// Builds a unified `af` graph using the `stereotools` crossfeed fallback when `bs2b` is absent.
+    pub fn build_unified_filter_string_with_crossfeed_fallback(
+        settings: &EqualizerSettings,
+        needs_pan: bool,
+    ) -> String {
+        Self::build_unified_filter_string_inner(settings, needs_pan, false)
+    }
+
+    fn build_unified_filter_string_inner(
+        settings: &EqualizerSettings,
+        needs_pan: bool,
+        use_bs2b: bool,
+    ) -> String {
         let mut filters = Vec::new();
         if needs_pan {
             filters.push("pan=[stereo|c0=c1|c1=c0]".to_string());
         }
-        let base = Self::build_filter_string(settings);
+        let base = Self::build_filter_string_inner(settings, use_bs2b);
         if !base.is_empty() {
             filters.push(base);
         }
         filters.join(",")
+    }
+
+    /// Probes (once per process) whether the active `libmpv` runtime supports the `bs2b` filter.
+    pub fn supports_bs2b() -> bool {
+        static HAS_BS2B: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *HAS_BS2B.get_or_init(|| {
+            let Ok(probe) = MpvHandle::new() else {
+                return false;
+            };
+            let _ = probe.set_option_string("ao", "null");
+            let _ = probe.set_option_string("vo", "null");
+            if probe.initialize().is_err() {
+                return false;
+            }
+            probe.set_property_string("af", "bs2b=profile=default").is_ok()
+        })
     }
 
     /// Dispatches the equalizer filter graph string to an active mpv instance.
@@ -799,8 +855,16 @@ impl EqualizerManager {
         handle: &MpvHandle,
         settings: &EqualizerSettings,
     ) -> Result<(), MpvError> {
-        let filter_str = Self::build_filter_string(settings);
-        handle.set_property_string("af", &filter_str)?;
+        let use_bs2b = !settings.crossfeed_enabled || Self::supports_bs2b();
+        let filter_str = Self::build_filter_string_inner(settings, use_bs2b);
+        if let Err(err) = handle.set_property_string("af", &filter_str) {
+            if settings.crossfeed_enabled && use_bs2b {
+                let fallback = Self::build_filter_string_with_crossfeed_fallback(settings);
+                handle.set_property_string("af", &fallback)?;
+            } else {
+                return Err(err);
+            }
+        }
         Self::apply_dsp_options(handle, settings)?;
         Ok(())
     }
@@ -812,8 +876,17 @@ impl EqualizerManager {
         settings: &EqualizerSettings,
         needs_pan: bool,
     ) -> Result<(), MpvError> {
-        let filter_str = Self::build_unified_filter_string(settings, needs_pan);
-        handle.set_property_string("af", &filter_str)?;
+        let use_bs2b = !settings.crossfeed_enabled || Self::supports_bs2b();
+        let filter_str = Self::build_unified_filter_string_inner(settings, needs_pan, use_bs2b);
+        if let Err(err) = handle.set_property_string("af", &filter_str) {
+            if settings.crossfeed_enabled && use_bs2b {
+                let fallback =
+                    Self::build_unified_filter_string_with_crossfeed_fallback(settings, needs_pan);
+                handle.set_property_string("af", &fallback)?;
+            } else {
+                return Err(err);
+            }
+        }
         Self::apply_dsp_options(handle, settings)?;
         Ok(())
     }
@@ -960,5 +1033,18 @@ mod tests {
             !chain.contains("aspectralstats"),
             "unexpected analysis filter: {chain}"
         );
+    }
+
+    #[test]
+    fn crossfeed_fallback_uses_stereotools_without_bs2b() {
+        let s = EqualizerSettings {
+            is_enabled: true,
+            crossfeed_enabled: true,
+            crossfeed_preset: Bs2bPreset::JanMeier,
+            ..EqualizerSettings::default()
+        };
+        let fallback = EqualizerManager::build_filter_string_with_crossfeed_fallback(&s);
+        assert!(!fallback.contains("bs2b"));
+        assert!(fallback.contains("lavfi=[stereotools=slev=0.65]"));
     }
 }

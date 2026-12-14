@@ -74,28 +74,276 @@ impl MuvrixApp {
             let vp = i.viewport();
             (vp.focused, vp.minimized, vp.fullscreen)
         });
+        let is_minimized = self.viewport_flags.1.unwrap_or(false);
+        if !self.background_audio {
+            if is_minimized && !self.was_minimized {
+                if *self.controller.state() == PlaybackState::Playing
+                    && !self.controller.is_paused()
+                {
+                    let _ = self.controller.pause();
+                    self.paused_by_minimize = true;
+                }
+            } else if !is_minimized && self.was_minimized && self.paused_by_minimize {
+                let _ = self.controller.play();
+                self.paused_by_minimize = false;
+            }
+        } else {
+            self.paused_by_minimize = false;
+        }
+        self.was_minimized = is_minimized;
+
+        if let Some(deadline) = self.pending_settings_save {
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                self.pending_settings_save = None;
+                self.save_media_settings();
+            } else {
+                ctx.request_repaint_after(deadline - now);
+            }
+        }
         self.viewport_inner_size = ctx.input(|i| i.viewport().inner_rect.map(|r| r.size()));
 
         // Poll background scanner channel
         let mut scan_finished = false;
+        let mut scan_cancelled = false;
         if let Some(ref rx) = self.active_scan_rx {
             while let Ok(progress) = rx.try_recv() {
                 if progress.is_finished {
                     scan_finished = true;
                 }
+                scan_cancelled |= progress.is_cancelled;
                 self.scan_progress = Some(progress);
             }
         }
         if scan_finished {
             self.active_scan_cancel = None;
+            if scan_cancelled {
+                self.pending_scan_roots.clear();
+            }
             self.refresh_library();
-            self.start_library_enrichment(ctx);
+            if let Some(next_root) =
+                (!self.pending_scan_roots.is_empty()).then(|| self.pending_scan_roots.remove(0))
+            {
+                self.start_library_scan(next_root);
+            } else {
+                self.start_library_enrichment(ctx);
+            }
         }
         self.poll_library_enrichment(ctx);
+
+        // Poll background network connection test
+        if let Some(msg) = self
+            .network_test_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            self.network_status_msg = Some(msg);
+            self.network_testing = false;
+            self.network_test_rx = None;
+        }
+
+        // Poll background remote directory listing
+        if let Some((conn_id, path, res)) = self
+            .remote_browse_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            if self.browsing_conn_id == Some(conn_id) && self.browsing_path == path {
+                match res {
+                    Ok(entries) => {
+                        self.browsing_entries = entries;
+                        self.browsing_error = None;
+                    }
+                    Err(e) => {
+                        self.browsing_error = Some(e);
+                    }
+                }
+            }
+            self.browsing_loading = false;
+            self.remote_browse_rx = None;
+        }
+
+        while let Some((path, bucket, frame_opt)) = self
+            .seek_preview_worker
+            .as_ref()
+            .and_then(|worker| worker.try_recv())
+        {
+            if let Some(frame) = frame_opt {
+                let key = (path.clone(), bucket);
+                let color_img = egui::ColorImage::from_rgba_unmultiplied(
+                    [frame.width as usize, frame.height as usize],
+                    &frame.rgba,
+                );
+                let tex = ctx.load_texture(
+                    format!("seek_preview_{}_{}", path, bucket),
+                    color_img,
+                    egui::TextureOptions::LINEAR,
+                );
+                self.seek_preview_textures.insert(key.clone(), tex);
+                self.seek_preview_order.retain(|k| k != &key);
+                self.seek_preview_order.push(key);
+                while self.seek_preview_order.len() > 48 {
+                    let evicted = self.seek_preview_order.remove(0);
+                    self.seek_preview_textures.remove(&evicted);
+                }
+            }
+            if self
+                .seek_preview_inflight
+                .as_ref()
+                .is_some_and(|(p, b)| p == &path && *b == bucket)
+            {
+                self.seek_preview_inflight = None;
+            }
+        }
+
+        // Poll C6 Online Subtitle search/download & C8 FFmpeg clip export results
+        if let Some(res) = self
+            .online_sub_search_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            self.online_sub_searching = false;
+            self.online_sub_search_rx = None;
+            match res {
+                Ok(list) => {
+                    self.online_sub_status = Some(format!("Found {} subtitle(s)", list.len()));
+                    self.online_sub_results = list;
+                }
+                Err(e) => {
+                    self.online_sub_status = Some(e);
+                }
+            }
+        }
+        if let Some(res) = self
+            .online_sub_dl_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            self.online_sub_downloading = false;
+            self.online_sub_dl_rx = None;
+            match res {
+                Ok(path) => {
+                    let p_str = path.to_string_lossy().to_string();
+                    let _ = self.controller.add_subtitle_file(&p_str, true);
+                    self.online_sub_status = Some(format!("Loaded: {}", path.display()));
+                    self.push_osd("Online subtitle loaded");
+                }
+                Err(e) => {
+                    self.online_sub_status = Some(format!("Download failed: {e}"));
+                }
+            }
+        }
+        if let Some(res) = self
+            .clip_export_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            self.clip_export_running = false;
+            self.clip_export_rx = None;
+            match res {
+                Ok(out_path) => {
+                    let msg = format!("Clip saved: {}", out_path.display());
+                    self.status_message = msg.clone();
+                    self.push_osd("A-B Clip exported");
+                }
+                Err(e) => {
+                    self.status_message = format!("Clip export failed: {e}");
+                    self.push_osd(format!("Clip failed: {e}"));
+                }
+            }
+        }
+        if let Some(res) = self
+            .ytdl_install_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            self.ytdl_installing = false;
+            self.ytdl_install_rx = None;
+            match res {
+                Ok(path) => {
+                    self.ytdl_custom_path = path.to_string_lossy().to_string();
+                    self.ytdl_probe_status =
+                        Some(format!("Installed managed yt-dlp: {}", path.display()));
+                    self.apply_ytdl_settings();
+                    self.save_media_settings();
+                }
+                Err(e) => {
+                    self.ytdl_probe_status = Some(format!("yt-dlp install failed: {e}"));
+                }
+            }
+        }
+        if let Some(res) = self
+            .dlna_discover_rx
+            .as_ref()
+            .and_then(|rx| rx.try_recv().ok())
+        {
+            self.dlna_discovering = false;
+            self.dlna_discover_rx = None;
+            match res {
+                Ok(list) => {
+                    self.dlna_status = Some(format!("Found {} DLNA renderer(s)", list.len()));
+                    self.dlna_renderers = list;
+                }
+                Err(e) => {
+                    self.dlna_status = Some(e);
+                }
+            }
+        }
+        if let Some(res) = self.dlna_cast_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.dlna_cast_rx = None;
+            match res {
+                Ok(name) => {
+                    self.dlna_status = Some(format!("Casting started on {name}"));
+                    self.push_osd(format!("Casting -> {name}"));
+                }
+                Err(e) => {
+                    self.dlna_status = Some(format!("Cast failed: {e}"));
+                }
+            }
+        }
 
         self.sync_playback_state();
         self.dispatch_mpvex_commands();
         self.sync_desktop_integration();
+
+        if let Some(tray) = self.system_tray.as_ref() {
+            let tray_actions = tray.take_actions();
+            let playing =
+                *self.controller.state() == PlaybackState::Playing && !self.controller.is_paused();
+            let title = self
+                .controller
+                .current_file()
+                .and_then(|p| std::path::Path::new(p).file_name())
+                .and_then(|n| n.to_str())
+                .unwrap_or("Muvrix Media Player")
+                .to_string();
+            tray.update_status(&title, playing);
+            for act in tray_actions {
+                match act {
+                    crate::tray::TrayAction::PlayPause => {
+                        self.toggle_pause();
+                    }
+                    crate::tray::TrayAction::NextTrack => {
+                        let _ = self.controller.playlist_next();
+                        self.controller.prefetch_next_track();
+                    }
+                    crate::tray::TrayAction::PreviousTrack => {
+                        let _ = self.controller.playlist_prev();
+                        self.controller.prefetch_next_track();
+                    }
+                    crate::tray::TrayAction::ToggleWindow => {
+                        let currently_min = self.viewport_flags.1.unwrap_or(false);
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(!currently_min));
+                        if currently_min {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                        }
+                    }
+                    crate::tray::TrayAction::Quit => {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                }
+            }
+        }
         self.tick_sleep_timer();
         if matches!(self.sleep_timer, SleepTimer::Minutes(_)) {
             ctx.request_repaint_after(Duration::from_secs(1));
@@ -256,14 +504,21 @@ impl MuvrixApp {
                 visuals.code_bg_color = black;
                 visuals
             }
+            ThemeMode::Custom => {
+                let mut visuals = egui::Visuals::dark();
+                self.custom_theme.apply_to_visuals(&mut visuals);
+                visuals
+            }
         };
-        let accent = BrandPalette::accent_color(self.accent_color);
-        visuals.selection.bg_fill = accent;
-        visuals.selection.stroke = Stroke::new(1.0_f32, accent);
-        visuals.hyperlink_color = accent;
-        visuals.widgets.active.bg_fill = accent;
-        if self.accent_color == AccentColor::Lime {
-            visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, BrandPalette::OBSIDIAN);
+        if self.theme_mode != ThemeMode::Custom {
+            let accent = BrandPalette::accent_color(self.accent_color);
+            visuals.selection.bg_fill = accent;
+            visuals.selection.stroke = Stroke::new(1.0_f32, accent);
+            visuals.hyperlink_color = accent;
+            visuals.widgets.active.bg_fill = accent;
+            if self.accent_color == AccentColor::Lime {
+                visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, BrandPalette::OBSIDIAN);
+            }
         }
         ctx.set_visuals(visuals);
 
@@ -313,7 +568,7 @@ impl MuvrixApp {
         // the video. Escape / `ExitFullscreen` restores the previous layout.
         let immersive_fullscreen =
             self.is_fullscreen || self.is_cinema_mode || self.viewport_flags.2.unwrap_or(false);
-        if !immersive_fullscreen {
+        if !immersive_fullscreen && !self.is_pip {
             self.render_navigation_bar(ctx);
         }
 

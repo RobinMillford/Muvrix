@@ -2,6 +2,7 @@
 
 pub mod autoeq;
 pub mod capability;
+pub mod clip;
 pub mod command;
 pub mod controller;
 pub mod decode;
@@ -31,6 +32,7 @@ pub use capability::{
     PlaybackDiagnostics,
 };
 
+pub use clip::{export_ab_clip, export_ab_clip_with_libmpv};
 pub use command::{LoadFileMode, SeekMode};
 pub use controller::{
     parse_mpvex_command, AbLoopState, DynamicsTelemetry, MpvexCommand, PlaybackController,
@@ -53,7 +55,8 @@ pub use playlist::PlaylistItem;
 pub use property::{GetProperty, PropertyFormat, SetProperty};
 pub use render::{MpvRenderContext, NativeDisplay};
 pub use settings::{
-    AccentColor, AudioChannelsSetting, PersistedMediaSettings, ThemeMode, CURRENT_SETTINGS_VERSION,
+    AccentColor, AudioChannelsSetting, MouseBindingsConfig, MouseButtonAction,
+    PersistedMediaSettings, ReplayGainMode, ThemeMode, WheelAction, CURRENT_SETTINGS_VERSION,
 };
 pub use shader::{
     evaluate_tone_mapping_curve, Anime4KPreset, CustomShaderEntry, DebandPreset, GamutMappingMode,
@@ -75,7 +78,7 @@ pub use subsystems::{
     spectrum_telemetry_for, AudioDeviceChangeEvent, AudioRecoveryStatus, AudioSubsystem,
     DecoderFallbackReason, DecoderWatchdog, TrackSubsystem, VideoSubsystem, WatchdogStatus,
 };
-pub use thumbnail::MpvThumbnailExtractor;
+pub use thumbnail::{MpvThumbnailExtractor, SeekPreviewFrame, SeekPreviewWorker};
 pub use track::{
     AssOverrideMode, ChapterInfo, SubtitleJustify, SubtitleStyling, TrackInfo, TrackType,
 };

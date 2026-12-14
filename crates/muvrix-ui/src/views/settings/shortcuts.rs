@@ -362,7 +362,8 @@ impl MuvrixApp {
         }
 
         let row_count = rows.len();
-        let mut requested_record: Option<PlayerAction> = None;
+        let mut requested_record: Option<(PlayerAction, crate::app::shortcuts::BindingSlot)> = None;
+        let mut requested_clear: Option<(PlayerAction, crate::app::shortcuts::BindingSlot)> = None;
         let mut requested_reset: Option<PlayerAction> = None;
         let mut requested_toggle: Option<(PlayerAction, bool)> = None;
 
@@ -436,54 +437,112 @@ impl MuvrixApp {
                             });
 
                             // Primary keycap (click to record)
-                            let recording = self.recording_shortcut == Some(action);
-                            let primary_label = if recording {
+                            let recording_primary = self.recording_shortcut == Some(action)
+                                && self.recording_shortcut_slot
+                                    == crate::app::shortcuts::BindingSlot::Primary;
+                            let primary_assigned = self.keybindings.get(action).copied();
+                            let primary_label = if recording_primary {
                                 "Press a key…".to_string()
                             } else {
-                                self.keybindings
-                                    .get(action)
+                                primary_assigned
                                     .map(|c| c.display_string())
                                     .unwrap_or_else(|| "Unassigned".to_string())
                             };
-                            let key_btn = egui::Button::new(
-                                RichText::new(primary_label).monospace().size(11.0).color(
-                                    if recording {
-                                        BrandPalette::OBSIDIAN
-                                    } else {
-                                        BrandPalette::PRIMARY_TEXT
-                                    },
-                                ),
-                            )
-                            .fill(if recording {
-                                BrandPalette::ELECTRIC_LIME
-                            } else {
-                                BrandPalette::ELEVATED_CARD
-                            })
-                            .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
-                            .min_size(egui::vec2(118.0, 24.0));
-                            if ui
-                                .add(key_btn)
-                                .on_hover_text(if recording {
-                                    "Press the new combination, or Esc to cancel"
-                                } else {
-                                    "Click to record a new shortcut"
-                                })
-                                .clicked()
-                            {
-                                requested_record = Some(action);
-                            }
-
-                            ui.label(
-                                RichText::new(
-                                    self.keybindings
-                                        .get_alternate(action)
-                                        .map(|c| c.display_string())
-                                        .unwrap_or_else(|| "—".to_string()),
+                            ui.horizontal(|ui| {
+                                let key_btn = egui::Button::new(
+                                    RichText::new(primary_label).monospace().size(11.0).color(
+                                        if recording_primary {
+                                            BrandPalette::OBSIDIAN
+                                        } else {
+                                            BrandPalette::PRIMARY_TEXT
+                                        },
+                                    ),
                                 )
-                                .monospace()
-                                .size(11.0)
-                                .color(BrandPalette::SECONDARY_TEXT),
-                            );
+                                .fill(if recording_primary {
+                                    BrandPalette::ELECTRIC_LIME
+                                } else {
+                                    BrandPalette::ELEVATED_CARD
+                                })
+                                .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
+                                .min_size(egui::vec2(104.0, 24.0));
+                                if ui
+                                    .add(key_btn)
+                                    .on_hover_text(if recording_primary {
+                                        "Press the new combination, or Esc to cancel"
+                                    } else {
+                                        "Click to record a primary shortcut"
+                                    })
+                                    .clicked()
+                                {
+                                    requested_record =
+                                        Some((action, crate::app::shortcuts::BindingSlot::Primary));
+                                }
+                                if primary_assigned.is_some()
+                                    && ui
+                                        .small_button("×")
+                                        .on_hover_text("Clear primary shortcut")
+                                        .clicked()
+                                {
+                                    requested_clear =
+                                        Some((action, crate::app::shortcuts::BindingSlot::Primary));
+                                }
+                            });
+
+                            // Alternate keycap (click to record or clear)
+                            let recording_alt = self.recording_shortcut == Some(action)
+                                && self.recording_shortcut_slot
+                                    == crate::app::shortcuts::BindingSlot::Alternate;
+                            let alt_assigned = self.keybindings.get_alternate(action).copied();
+                            let alt_label = if recording_alt {
+                                "Press a key…".to_string()
+                            } else {
+                                alt_assigned
+                                    .map(|c| c.display_string())
+                                    .unwrap_or_else(|| "—".to_string())
+                            };
+                            ui.horizontal(|ui| {
+                                let alt_btn = egui::Button::new(
+                                    RichText::new(alt_label).monospace().size(11.0).color(
+                                        if recording_alt {
+                                            BrandPalette::OBSIDIAN
+                                        } else {
+                                            BrandPalette::SECONDARY_TEXT
+                                        },
+                                    ),
+                                )
+                                .fill(if recording_alt {
+                                    BrandPalette::ELECTRIC_LIME
+                                } else {
+                                    BrandPalette::SLATE_SURFACE
+                                })
+                                .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
+                                .min_size(egui::vec2(88.0, 24.0));
+                                if ui
+                                    .add(alt_btn)
+                                    .on_hover_text(if recording_alt {
+                                        "Press the new combination, or Esc to cancel"
+                                    } else {
+                                        "Click to record an alternate shortcut"
+                                    })
+                                    .clicked()
+                                {
+                                    requested_record = Some((
+                                        action,
+                                        crate::app::shortcuts::BindingSlot::Alternate,
+                                    ));
+                                }
+                                if alt_assigned.is_some()
+                                    && ui
+                                        .small_button("×")
+                                        .on_hover_text("Clear alternate shortcut")
+                                        .clicked()
+                                {
+                                    requested_clear = Some((
+                                        action,
+                                        crate::app::shortcuts::BindingSlot::Alternate,
+                                    ));
+                                }
+                            });
 
                             if ui
                                 .small_button("Reset")
@@ -506,13 +565,22 @@ impl MuvrixApp {
                 }
             });
 
-        if let Some(action) = requested_record {
-            self.recording_shortcut = if self.recording_shortcut == Some(action) {
-                None
+        if let Some((action, slot)) = requested_record {
+            if self.recording_shortcut == Some(action) && self.recording_shortcut_slot == slot {
+                self.recording_shortcut = None;
             } else {
-                Some(action)
-            };
+                self.recording_shortcut = Some(action);
+                self.recording_shortcut_slot = slot;
+            }
             self.pending_shortcut_conflict = None;
+        }
+        if let Some((action, slot)) = requested_clear {
+            self.keybindings.unbind_slot(action, slot);
+            let _ = self.keybindings.save_to_disk();
+            self.shortcut_status = Some((
+                format!("Cleared shortcut for “{}”", action.display_name()),
+                true,
+            ));
         }
         if let Some((action, enabled)) = requested_toggle {
             self.keybindings.set_enabled(action, enabled);
@@ -545,6 +613,168 @@ impl MuvrixApp {
             .size(10.5)
             .color(BrandPalette::MUTED_TEXT),
         );
+
+        ui.add_space(12.0);
+        egui::Frame::NONE
+            .fill(BrandPalette::SLATE_SURFACE)
+            .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SUBTLE))
+            .corner_radius(egui::CornerRadius::same(
+                crate::ui_components::RADIUS_CONTROL_U8,
+            ))
+            .inner_margin(egui::Margin::symmetric(14, 12))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("Mouse & Trackpad Gestures")
+                            .strong()
+                            .size(13.0)
+                            .color(BrandPalette::PRIMARY_TEXT),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.small_button("Reset Mouse Defaults").clicked() {
+                            self.mouse_bindings = muvrix_player::MouseBindingsConfig::default();
+                            self.save_media_settings();
+                        }
+                    });
+                });
+                ui.add_space(6.0);
+
+                let mut mouse_changed = false;
+                let prev = self.mouse_bindings.clone();
+                let button_row =
+                    |ui: &mut egui::Ui,
+                     id: &str,
+                     label: &str,
+                     val: &mut muvrix_player::MouseButtonAction| {
+                        ui.label(RichText::new(label).size(12.0));
+                        egui::ComboBox::from_id_salt(id)
+                            .selected_text(val.label())
+                            .width(190.0)
+                            .show_ui(ui, |ui| {
+                                for candidate in muvrix_player::MouseButtonAction::ALL {
+                                    if ui
+                                        .selectable_label(*val == *candidate, candidate.label())
+                                        .clicked()
+                                    {
+                                        *val = *candidate;
+                                    }
+                                }
+                            });
+                        ui.end_row();
+                    };
+                let wheel_row =
+                    |ui: &mut egui::Ui,
+                     id: &str,
+                     label: &str,
+                     val: &mut muvrix_player::WheelAction| {
+                        ui.label(RichText::new(label).size(12.0));
+                        egui::ComboBox::from_id_salt(id)
+                            .selected_text(val.label())
+                            .width(190.0)
+                            .show_ui(ui, |ui| {
+                                for candidate in muvrix_player::WheelAction::ALL {
+                                    if ui
+                                        .selectable_label(*val == *candidate, candidate.label())
+                                        .clicked()
+                                    {
+                                        *val = *candidate;
+                                    }
+                                }
+                            });
+                        ui.end_row();
+                    };
+
+                egui::Grid::new("mouse_bindings_grid")
+                    .num_columns(2)
+                    .spacing([16.0, 6.0])
+                    .show(ui, |ui| {
+                        button_row(
+                            ui,
+                            "mb_single",
+                            "Left Click (Video)",
+                            &mut self.mouse_bindings.single_click,
+                        );
+                        button_row(
+                            ui,
+                            "mb_double",
+                            "Double Click (Video)",
+                            &mut self.mouse_bindings.double_click,
+                        );
+                        button_row(
+                            ui,
+                            "mb_middle",
+                            "Middle Click",
+                            &mut self.mouse_bindings.middle_click,
+                        );
+                        button_row(
+                            ui,
+                            "mb_side_back",
+                            "Mouse Back (Extra1)",
+                            &mut self.mouse_bindings.side_back,
+                        );
+                        button_row(
+                            ui,
+                            "mb_side_fwd",
+                            "Mouse Forward (Extra2)",
+                            &mut self.mouse_bindings.side_forward,
+                        );
+                        wheel_row(
+                            ui,
+                            "mb_wheel_v",
+                            "Vertical Scroll Wheel",
+                            &mut self.mouse_bindings.wheel_vertical,
+                        );
+                        wheel_row(
+                            ui,
+                            "mb_wheel_h",
+                            "Horizontal Scroll Wheel",
+                            &mut self.mouse_bindings.wheel_horizontal,
+                        );
+                    });
+
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(
+                        &mut self.mouse_bindings.pinch_to_zoom,
+                        "Trackpad Pinch-to-Zoom",
+                    );
+                    ui.checkbox(
+                        &mut self.mouse_bindings.invert_wheel_y,
+                        "Invert Vertical Wheel",
+                    );
+                    ui.checkbox(
+                        &mut self.mouse_bindings.trackpad_swipe_track,
+                        "Fast Horizontal Trackpad Swipe Changes Track",
+                    )
+                    .on_hover_text(
+                        "When enabled, a rapid 2-finger horizontal trackpad flick switches Previous/Next track; gentle horizontal scrolling still uses the horizontal scroll binding.",
+                    );
+                });
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Wheel Volume Step (%):");
+                    ui.add(
+                        egui::DragValue::new(&mut self.mouse_bindings.wheel_volume_step)
+                            .range(0.5..=20.0)
+                            .speed(0.5)
+                            .suffix("%"),
+                    );
+                    ui.add_space(12.0);
+                    ui.label("Wheel Seek Step (s):");
+                    ui.add(
+                        egui::DragValue::new(&mut self.mouse_bindings.wheel_seek_secs)
+                            .range(1.0..=60.0)
+                            .speed(0.5)
+                            .suffix("s"),
+                    );
+                });
+                if self.mouse_bindings != prev {
+                    mouse_changed = true;
+                }
+                if mouse_changed {
+                    self.save_media_settings();
+                }
+            });
 
         self.render_shortcut_conflict_dialog(ui.ctx());
         self.render_shortcut_reset_confirm(ui.ctx());
@@ -665,7 +895,7 @@ impl MuvrixApp {
 
         if replace {
             self.keybindings
-                .bind_replace(pending.action, pending.combination);
+                .bind_replace_slot(pending.action, pending.slot, pending.combination);
             let _ = self.keybindings.save_to_disk();
             self.pending_shortcut_conflict = None;
             self.shortcut_status = Some((
@@ -678,7 +908,7 @@ impl MuvrixApp {
             ));
         } else if swap {
             self.keybindings
-                .bind_swap(pending.action, pending.combination);
+                .bind_swap_slot(pending.action, pending.slot, pending.combination);
             let _ = self.keybindings.save_to_disk();
             self.pending_shortcut_conflict = None;
             self.shortcut_status = Some((

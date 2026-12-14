@@ -42,7 +42,8 @@ pub fn expand_tilde<P: AsRef<Path>>(path: P) -> PathBuf {
     p.to_path_buf()
 }
 
-/// Determines whether an input path string represents a streaming URL protocol.
+/// Determines whether an input path string represents a streaming URL, optical disc URI,
+/// or live capture device URI that should pass straight through to libmpv.
 pub fn is_streaming_url(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     lower.starts_with("http://")
@@ -59,6 +60,23 @@ pub fn is_streaming_url(path: &str) -> bool {
         || lower.starts_with("edl://")
         || lower.starts_with("fd://")
         || lower.starts_with("ytdl://")
+        || is_disc_or_capture_uri(path)
+}
+
+/// Returns `true` for optical disc (`dvd://`, `bd://`, etc.) and capture (`v4l2://`, `av://`) URIs.
+pub fn is_disc_or_capture_uri(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    lower.starts_with("dvd://")
+        || lower.starts_with("dvdnav://")
+        || lower.starts_with("bd://")
+        || lower.starts_with("bluray://")
+        || lower.starts_with("cdda://")
+        || lower.starts_with("vcd://")
+        || lower.starts_with("v4l2://")
+        || lower.starts_with("dshow://")
+        || lower.starts_with("avdevice://")
+        || lower.starts_with("av://")
+        || lower.starts_with("tv://")
 }
 
 /// Discovers the Muvrix repository or workspace root directory by walking up from

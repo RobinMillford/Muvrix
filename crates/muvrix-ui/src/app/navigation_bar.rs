@@ -277,20 +277,28 @@ impl MuvrixApp {
                         // In Player view, offer Drawer and PiP toggles
                         if self.current_view == AppView::Player {
                             let drawer_tip = if self.show_playlist_drawer {
-                                "Hide Queue Drawer (P)"
+                                self.keybindings
+                                    .with_label("Hide Queue Drawer", crate::app::actions::PlayerAction::TogglePlaylistDrawer)
                             } else {
-                                "Show Queue Drawer (P)"
+                                self.keybindings
+                                    .with_label("Show Queue Drawer", crate::app::actions::PlayerAction::TogglePlaylistDrawer)
                             };
-                            if icons::icon_button(ui, Icon::Playlist, drawer_tip).clicked() {
+                            if icons::icon_button(ui, Icon::Playlist, &drawer_tip).clicked() {
                                 self.show_playlist_drawer = !self.show_playlist_drawer;
                             }
 
                             let pip_tip = if self.is_pip {
-                                "Exit Compact Mini-Player Mode (I)"
+                                self.keybindings.with_label(
+                                    "Exit Compact Mini-Player Mode",
+                                    crate::app::actions::PlayerAction::ToggleMiniPlayer,
+                                )
                             } else {
-                                "Compact Mini-Player Mode (Always-on-Top, best-effort on Wayland) (I)"
+                                self.keybindings.with_label(
+                                    "Compact Mini-Player Mode (Always-on-Top, best-effort on Wayland)",
+                                    crate::app::actions::PlayerAction::ToggleMiniPlayer,
+                                )
                             };
-                            if icons::icon_button(ui, Icon::Pip, pip_tip).clicked() {
+                            if icons::icon_button(ui, Icon::Pip, &pip_tip).clicked() {
                                 self.toggle_pip(ctx);
                             }
 

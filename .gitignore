@@ -102,6 +102,7 @@ docs/mpv-engine/
 docs/verification/
 docs/phase-*
 docs/audits/
+docs/UI_PLAYER_GAP_ROADMAP.md
 docs/engineering/
 docs/screenshots/
 docs/*.zip

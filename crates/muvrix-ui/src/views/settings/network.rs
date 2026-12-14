@@ -21,7 +21,7 @@ impl MuvrixApp {
                         );
                         ui.label(
                             RichText::new(
-                                "Configure WebDAV / HTTP endpoints for direct network streaming. Credentials are held in application memory for this session and are not persisted by Muvrix.",
+                                "Configure WebDAV, SMB, SFTP, NFS, Jellyfin, and Plex endpoints. Saved passwords and tokens are stored in your OS keyring (secret-service / Credential Manager / Keychain).",
                             )
                             .size(12.0)
                             .color(BrandPalette::SECONDARY_TEXT),
@@ -31,6 +31,7 @@ impl MuvrixApp {
 
                         let connections = self.db.list_connections().unwrap_or_default();
                         let mut delete_conn_id: Option<i64> = None;
+                        let mut edit_conn: Option<NetworkConnection> = None;
 
                         if connections.is_empty() {
                             ui.label(RichText::new("No network connections configured.").italics().color(BrandPalette::SECONDARY_TEXT));
@@ -70,6 +71,9 @@ impl MuvrixApp {
                                             if ui.button("Delete").clicked() {
                                                 delete_conn_id = Some(conn.id);
                                             }
+                                            if ui.button("Edit").clicked() {
+                                                edit_conn = Some(conn.clone());
+                                            }
                                             if ui.button("Stream").on_hover_text("Open network stream directly in Muvrix player").clicked() {
                                                 stream_target = Some((conn.clone(), conn.remote_path.clone()));
                                             }
@@ -91,7 +95,7 @@ impl MuvrixApp {
 
                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                                 if ui.button("Refresh").clicked() {
-                                                    self.refresh_remote_directory(conn);
+                                                    self.refresh_remote_directory(conn, ui.ctx());
                                                 }
                                                 if self.browsing_path != "/" && ui.button("Up").clicked() {
                                                     if let Some(idx) = self.browsing_path.trim_end_matches('/').rfind('/') {
@@ -100,7 +104,7 @@ impl MuvrixApp {
                                                     } else {
                                                         self.browsing_path = "/".to_string();
                                                     }
-                                                    self.refresh_remote_directory(conn);
+                                                    self.refresh_remote_directory(conn, ui.ctx());
                                                 }
                                             });
                                         });
@@ -121,7 +125,7 @@ impl MuvrixApp {
                                                         if entry.is_dir {
                                                             if ui.button(entry.name.clone()).clicked() {
                                                                 self.browsing_path = entry.remote_path.clone();
-                                                                self.refresh_remote_directory(conn);
+                                                                self.refresh_remote_directory(conn, ui.ctx());
                                                             }
                                                         } else {
                                                             ui.label(entry.name.clone());
@@ -158,9 +162,39 @@ impl MuvrixApp {
                                         } else {
                                             path
                                         };
-                                        self.refresh_remote_directory(conn);
+                                        self.refresh_remote_directory(conn, ui.ctx());
                                     }
                                 }
+                            }
+
+                            if let Some(conn) = edit_conn {
+                                self.editing_network_conn_id = Some(conn.id);
+                                self.network_name_input = conn.name.clone();
+                                self.network_protocol_input = match conn.protocol.to_lowercase().as_str() {
+                                    "https" => {
+                                        self.network_https_input = true;
+                                        "webdav".to_string()
+                                    }
+                                    "http" => {
+                                        self.network_https_input = false;
+                                        "webdav".to_string()
+                                    }
+                                    other => {
+                                        self.network_https_input = conn.port == 443 || conn.port == 8920;
+                                        other.to_string()
+                                    }
+                                };
+                                self.network_host_input = conn.host.clone();
+                                self.network_port_input = conn.port;
+                                self.network_path_input = conn.remote_path.clone();
+                                self.network_user_input = conn
+                                    .credential_ref
+                                    .as_deref()
+                                    .and_then(|r| r.split(':').next_back())
+                                    .unwrap_or("")
+                                    .to_string();
+                                self.network_pass_input.clear();
+                                self.add_network_open = true;
                             }
 
                             if let Some((conn, target)) = stream_target {
@@ -234,15 +268,27 @@ impl MuvrixApp {
 
                         ui.add_space(6.0);
 
-                        let add_label = if self.add_network_open { "Hide Add Connection Form" } else { "Add network connection" };
+                        let add_label = if self.add_network_open {
+                            "Hide Connection Form"
+                        } else {
+                            "Add network connection"
+                        };
                         if ui.button(add_label).clicked() {
                             self.add_network_open = !self.add_network_open;
+                            if !self.add_network_open {
+                                self.editing_network_conn_id = None;
+                            }
                         }
 
                         if self.add_network_open {
                             ui.add_space(6.0);
                             let form_group = ui.group(|ui| {
-                                ui.label(RichText::new("New Network Remote Endpoint").strong().size(12.5));
+                                let form_title = if self.editing_network_conn_id.is_some() {
+                                    "Edit Network Remote Endpoint"
+                                } else {
+                                    "New Network Remote Endpoint"
+                                };
+                                ui.label(RichText::new(form_title).strong().size(12.5));
 
                                 ui.horizontal(|ui| {
                                     ui.label("Protocol:   ");
@@ -255,34 +301,43 @@ impl MuvrixApp {
                                         "plex" => "Plex Media Server",
                                         _ => "WebDAV / Nextcloud / ownCloud",
                                     };
+                                    let mut switched_to: Option<(&str, u16, &str)> = None;
                                     egui::ComboBox::from_id_salt("net_proto_combo")
                                         .selected_text(proto_label)
                                         .show_ui(ui, |ui| {
                                             if ui.selectable_label(self.network_protocol_input == "webdav", "WebDAV / Nextcloud").clicked() {
-                                                self.network_protocol_input = "webdav".to_string();
-                                                self.network_port_input = if self.network_https_input { 443 } else { 80 };
+                                                let port = if self.network_https_input { 443 } else { 80 };
+                                                switched_to = Some(("webdav", port, "/remote.php/webdav/Media/"));
                                             }
                                             if ui.selectable_label(self.network_protocol_input == "smb", "SMB / Samba Share").clicked() {
-                                                self.network_protocol_input = "smb".to_string();
-                                                self.network_port_input = 445;
+                                                switched_to = Some(("smb", 445, "ShareName/"));
                                             }
                                             if ui.selectable_label(self.network_protocol_input == "sftp", "SFTP (SSH File Transfer)").clicked() {
-                                                self.network_protocol_input = "sftp".to_string();
-                                                self.network_port_input = 22;
+                                                switched_to = Some(("sftp", 22, "/"));
                                             }
                                             if ui.selectable_label(self.network_protocol_input == "nfs", "NFS (Network File System v4)").clicked() {
-                                                self.network_protocol_input = "nfs".to_string();
-                                                self.network_port_input = 2049;
+                                                switched_to = Some(("nfs", 2049, "/"));
                                             }
                                             if ui.selectable_label(self.network_protocol_input == "jellyfin", "Jellyfin / Emby Media Server").clicked() {
-                                                self.network_protocol_input = "jellyfin".to_string();
-                                                self.network_port_input = if self.network_https_input { 8920 } else { 8096 };
+                                                let port = if self.network_https_input { 8920 } else { 8096 };
+                                                switched_to = Some(("jellyfin", port, "/"));
                                             }
                                             if ui.selectable_label(self.network_protocol_input == "plex", "Plex Media Server").clicked() {
-                                                self.network_protocol_input = "plex".to_string();
-                                                self.network_port_input = 32400;
+                                                let port = if self.network_https_input { 443 } else { 32400 };
+                                                switched_to = Some(("plex", port, "/"));
                                             }
                                         });
+                                    if let Some((proto, port, default_path)) = switched_to {
+                                        let is_default_or_empty = matches!(
+                                            self.network_path_input.trim(),
+                                            "" | "/" | "/remote.php/webdav/Media/" | "ShareName/"
+                                        );
+                                        self.network_protocol_input = proto.to_string();
+                                        self.network_port_input = port;
+                                        if is_default_or_empty {
+                                            self.network_path_input = default_path.to_string();
+                                        }
+                                    }
                                 });
 
                                 ui.horizontal(|ui| {
@@ -307,6 +362,8 @@ impl MuvrixApp {
                                             self.network_port_input = if self.network_https_input { 443 } else { 80 };
                                         } else if self.network_protocol_input == "jellyfin" {
                                             self.network_port_input = if self.network_https_input { 8920 } else { 8096 };
+                                        } else if self.network_protocol_input == "plex" {
+                                            self.network_port_input = if self.network_https_input { 443 } else { 32400 };
                                         }
                                     }
                                 });
@@ -432,6 +489,10 @@ impl MuvrixApp {
                                         } else {
                                             proto.clone()
                                         };
+                                        let existing_cred_ref = self
+                                            .editing_network_conn_id
+                                            .and_then(|id| self.db.get_connection_by_id(id).ok().flatten())
+                                            .and_then(|c| c.credential_ref);
                                         let cred_ref = if !self.network_pass_input.is_empty() {
                                             let key = muvrix_core::network::generate_credential_ref(
                                                 &proto,
@@ -447,10 +508,10 @@ impl MuvrixApp {
                                                 }
                                             }
                                         } else {
-                                            None
+                                            existing_cred_ref
                                         };
                                         let conn = NetworkConnection {
-                                            id: 0,
+                                            id: self.editing_network_conn_id.unwrap_or(0),
                                             name: if self.network_name_input.trim().is_empty() {
                                                 format!("{} ({})", proto.to_uppercase(), self.network_host_input)
                                             } else {
@@ -464,13 +525,24 @@ impl MuvrixApp {
                                             } else {
                                                 self.network_path_input.trim().to_string()
                                             },
-                                            auth_type: if self.network_pass_input.is_empty() { "anonymous".to_string() } else { "basic".to_string() },
-                                            credential_ref: cred_ref,
-                                            is_anonymous: self.network_pass_input.is_empty(),
+                                            auth_type: if cred_ref.is_none() { "anonymous".to_string() } else { "basic".to_string() },
+                                            credential_ref: cred_ref.clone(),
+                                            is_anonymous: cred_ref.is_none(),
                                             auto_connect: false,
                                             last_connected_at: 0,
                                         };
-                                        if let Ok(Some(existing)) = self.db.find_connection_by_endpoint(
+                                        if self.editing_network_conn_id.is_some() {
+                                            match self.db.update_connection(&conn) {
+                                                Ok(()) => {
+                                                    self.network_status_msg = Some("Connection updated successfully".to_string());
+                                                    self.editing_network_conn_id = None;
+                                                    self.add_network_open = false;
+                                                }
+                                                Err(e) => {
+                                                    self.network_status_msg = Some(format!("Failed to update connection: {e}"));
+                                                }
+                                            }
+                                        } else if let Ok(Some(existing)) = self.db.find_connection_by_endpoint(
                                             &conn.protocol,
                                             &conn.host,
                                             conn.port,
@@ -487,175 +559,143 @@ impl MuvrixApp {
                                         }
                                     }
 
-                                    if ui.button("Test Endpoint").clicked() {
-                                        match self.network_protocol_input.as_str() {
-                                            "sftp" => {
-                                                let fp = if self.network_host_key_input.trim().is_empty() {
-                                                    None
-                                                } else {
-                                                    Some(self.network_host_key_input.trim().to_string())
-                                                };
-                                                let provider = SftpProvider::new(
-                                                    &self.network_host_input,
-                                                    self.network_port_input,
-                                                    &self.network_path_input,
-                                                    &self.network_user_input,
-                                                    if self.network_pass_input.is_empty() { None } else {
-                                                        let key = muvrix_core::network::generate_credential_ref(
-                                                            "sftp",
-                                                            self.network_host_input.trim(),
-                                                            self.network_port_input,
-                                                            self.network_user_input.trim(),
-                                                        );
-                                                        self.network_vault.store_ephemeral(&key, &self.network_pass_input);
-                                                        Some(key)
-                                                    },
-                                                    None,
-                                                    fp,
-                                                    self.network_vault.clone(),
-                                                ).with_database(self.db.clone());
-                                                match provider.test_connection() {
-                                                    Ok(true) => {
-                                                        self.network_status_msg = Some(format!("Success: SFTP endpoint {}:{} verified with host-key security", self.network_host_input, self.network_port_input));
-                                                    }
-                                                    Ok(false) => {
-                                                        self.network_status_msg = Some("Connection test returned negative".to_string());
-                                                    }
-                                                    Err(e) => {
-                                                        self.network_status_msg = Some(format!("SFTP Error: {}", e));
-                                                    }
-                                                }
-                                            }
-                                            "smb" => {
-                                                let provider = SmbProvider::new(
-                                                    &self.network_host_input,
-                                                    self.network_port_input,
-                                                    if self.network_path_input.is_empty() { "Share" } else { &self.network_path_input },
-                                                    "/",
-                                                    if self.network_user_input.is_empty() { None } else { Some(self.network_user_input.clone()) },
-                                                    None,
-                                                    if self.network_pass_input.is_empty() { None } else {
-                                                        let key = muvrix_core::network::generate_credential_ref(
-                                                            "smb",
-                                                            self.network_host_input.trim(),
-                                                            self.network_port_input,
-                                                            self.network_user_input.trim(),
-                                                        );
-                                                        self.network_vault.store_ephemeral(&key, &self.network_pass_input);
-                                                        Some(key)
-                                                    },
-                                                    self.network_pass_input.is_empty(),
-                                                    self.network_vault.clone(),
-                                                );
-                                                match provider.test_connection() {
-                                                    Ok(true) => {
-                                                        self.network_status_msg = Some(format!("Success: SMB share on {} verified", self.network_host_input));
-                                                    }
-                                                    Ok(false) => {
-                                                        self.network_status_msg = Some("Connection test returned negative".to_string());
-                                                    }
-                                                    Err(e) => {
-                                                        self.network_status_msg = Some(format!("SMB Error: {}", e));
-                                                    }
-                                                }
-                                            }
-                                            "nfs" => {
-                                                let provider = NfsProvider::new(
-                                                    &self.network_host_input,
-                                                    self.network_port_input,
-                                                    if self.network_path_input.is_empty() { "/" } else { &self.network_path_input },
-                                                    self.network_nfs_version,
-                                                    if self.network_user_input.is_empty() { None } else { Some(self.network_user_input.clone()) },
-                                                    None,
-                                                    self.network_vault.clone(),
-                                                );
-                                                match provider.test_connection() {
-                                                    Ok(true) => {
-                                                        self.network_status_msg = Some(format!("Success: {} export on {}:{} verified via RPC NULL probe", self.network_nfs_version, self.network_host_input, self.network_port_input));
-                                                    }
-                                                    Ok(false) => {
-                                                        self.network_status_msg = Some("Connection test returned negative".to_string());
-                                                    }
-                                                    Err(e) => {
-                                                        self.network_status_msg = Some(format!("NFS Error: {}", e));
-                                                    }
-                                                }
-                                            }
-                                            "jellyfin" => {
-                                                let provider = JellyfinProvider::new(
-                                                    &self.network_host_input,
-                                                    self.network_port_input,
-                                                    self.network_https_input || self.network_port_input == 8920,
-                                                    if self.network_pass_input.is_empty() { None } else { Some(self.network_pass_input.clone()) },
-                                                    None,
-                                                    if self.network_user_input.is_empty() { None } else { Some(self.network_user_input.clone()) },
-                                                    self.network_vault.clone(),
-                                                );
-                                                match provider.test_connection() {
-                                                    Ok(true) => {
-                                                        self.network_status_msg = Some(format!("Success: Jellyfin server at {} verified", provider.base_url()));
-                                                    }
-                                                    Ok(false) => {
-                                                        self.network_status_msg = Some("Connection test returned negative".to_string());
-                                                    }
-                                                    Err(e) => {
-                                                        self.network_status_msg = Some(format!("Jellyfin Error: {}", e));
-                                                    }
-                                                }
-                                            }
-                                            "plex" => {
-                                                let provider = PlexProvider::new(
-                                                    &self.network_host_input,
-                                                    self.network_port_input,
-                                                    self.network_https_input || self.network_port_input == 443,
-                                                    if self.network_pass_input.is_empty() { None } else { Some(self.network_pass_input.clone()) },
-                                                    None,
-                                                    self.network_vault.clone(),
-                                                );
-                                                match provider.test_connection() {
-                                                    Ok(true) => {
-                                                        self.network_status_msg = Some(format!("Success: Plex Media Server at {} verified", provider.base_url()));
-                                                    }
-                                                    Ok(false) => {
-                                                        self.network_status_msg = Some("Connection test returned negative".to_string());
-                                                    }
-                                                    Err(e) => {
-                                                        self.network_status_msg = Some(format!("Plex Error: {}", e));
-                                                    }
-                                                }
-                                            }
-                                            _ => {
-                                                let provider = WebDavProvider::new(
-                                                    &self.network_host_input,
-                                                    self.network_port_input,
-                                                    &self.network_path_input,
-                                                    self.network_https_input,
-                                                    if self.network_user_input.is_empty() { None } else { Some(self.network_user_input.clone()) },
-                                                    if self.network_pass_input.is_empty() { None } else {
-                                                        let key = muvrix_core::network::generate_credential_ref(
-                                                            "webdav",
-                                                            self.network_host_input.trim(),
-                                                            self.network_port_input,
-                                                            self.network_user_input.trim(),
-                                                        );
-                                                        self.network_vault.store_ephemeral(&key, &self.network_pass_input);
-                                                        Some(key)
-                                                    },
-                                                    self.network_vault.clone(),
-                                                );
-                                                match provider.test_connection() {
-                                                    Ok(true) => {
-                                                        self.network_status_msg = Some(format!("Success: WebDAV endpoint {} verified", provider.base_url()));
-                                                    }
-                                                    Ok(false) => {
-                                                        self.network_status_msg = Some("Connection test returned negative".to_string());
-                                                    }
-                                                    Err(e) => {
-                                                        self.network_status_msg = Some(format!("WebDAV Error: {}", e));
-                                                    }
-                                                }
-                                            }
+                                    let test_clicked = ui
+                                        .add_enabled(
+                                            !self.network_testing,
+                                            egui::Button::new(if self.network_testing {
+                                                "Testing..."
+                                            } else {
+                                                "Test Endpoint"
+                                            }),
+                                        )
+                                        .clicked();
+                                    if self.network_testing {
+                                        ui.spinner();
+                                    }
+                                    if test_clicked {
+                                        let proto = self.network_protocol_input.clone();
+                                        let host = self.network_host_input.trim().to_string();
+                                        let port = self.network_port_input;
+                                        let path = self.network_path_input.clone();
+                                        let user = self.network_user_input.clone();
+                                        let pass = self.network_pass_input.clone();
+                                        let https = self.network_https_input;
+                                        let nfs_version = self.network_nfs_version;
+                                        let host_key_hint = self.network_host_key_input.trim().to_string();
+                                        let vault = self.network_vault.clone();
+                                        let db = self.db.clone();
+                                        if !pass.is_empty() && (proto == "sftp" || proto == "smb" || proto == "webdav") {
+                                            let key = muvrix_core::network::generate_credential_ref(
+                                                &proto,
+                                                &host,
+                                                port,
+                                                user.trim(),
+                                            );
+                                            vault.store_ephemeral(&key, &pass);
                                         }
+                                        let (tx, rx) = std::sync::mpsc::channel();
+                                        self.network_testing = true;
+                                        self.network_test_rx = Some(rx);
+                                        let repaint = ui.ctx().clone();
+                                        std::thread::spawn(move || {
+                                            let msg = match proto.as_str() {
+                                                "sftp" => {
+                                                    let fp = (!host_key_hint.is_empty()).then_some(host_key_hint);
+                                                    let cred = (!pass.is_empty()).then(|| muvrix_core::network::generate_credential_ref("sftp", &host, port, user.trim()));
+                                                    let provider = SftpProvider::new(&host, port, &path, &user, cred, None, fp, vault).with_database(db);
+                                                    match provider.test_connection() {
+                                                        Ok(true) => format!("Success: SFTP endpoint {}:{} verified with host-key security", host, port),
+                                                        Ok(false) => "Connection test returned negative".to_string(),
+                                                        Err(e) => format!("SFTP Error: {}", e),
+                                                    }
+                                                }
+                                                "smb" => {
+                                                    let cred = (!pass.is_empty()).then(|| muvrix_core::network::generate_credential_ref("smb", &host, port, user.trim()));
+                                                    let provider = SmbProvider::new(
+                                                        &host,
+                                                        port,
+                                                        if path.is_empty() { "Share" } else { &path },
+                                                        "/",
+                                                        (!user.is_empty()).then_some(user),
+                                                        None,
+                                                        cred,
+                                                        pass.is_empty(),
+                                                        vault,
+                                                    );
+                                                    match provider.test_connection() {
+                                                        Ok(true) => format!("Success: SMB share on {} verified", host),
+                                                        Ok(false) => "Connection test returned negative".to_string(),
+                                                        Err(e) => format!("SMB Error: {}", e),
+                                                    }
+                                                }
+                                                "nfs" => {
+                                                    let provider = NfsProvider::new(
+                                                        &host,
+                                                        port,
+                                                        if path.is_empty() { "/" } else { &path },
+                                                        nfs_version,
+                                                        (!user.is_empty()).then_some(user),
+                                                        None,
+                                                        vault,
+                                                    );
+                                                    match provider.test_connection() {
+                                                        Ok(true) => format!("Success: {} export on {}:{} verified via RPC NULL probe", nfs_version, host, port),
+                                                        Ok(false) => "Connection test returned negative".to_string(),
+                                                        Err(e) => format!("NFS Error: {}", e),
+                                                    }
+                                                }
+                                                "jellyfin" => {
+                                                    let provider = JellyfinProvider::new(
+                                                        &host,
+                                                        port,
+                                                        https || port == 8920,
+                                                        (!pass.is_empty()).then_some(pass),
+                                                        None,
+                                                        (!user.is_empty()).then_some(user),
+                                                        vault,
+                                                    );
+                                                    match provider.test_connection() {
+                                                        Ok(true) => format!("Success: Jellyfin server at {} verified", provider.base_url()),
+                                                        Ok(false) => "Connection test returned negative".to_string(),
+                                                        Err(e) => format!("Jellyfin Error: {}", e),
+                                                    }
+                                                }
+                                                "plex" => {
+                                                    let provider = PlexProvider::new(
+                                                        &host,
+                                                        port,
+                                                        https || port == 443,
+                                                        (!pass.is_empty()).then_some(pass),
+                                                        None,
+                                                        vault,
+                                                    );
+                                                    match provider.test_connection() {
+                                                        Ok(true) => format!("Success: Plex Media Server at {} verified", provider.base_url()),
+                                                        Ok(false) => "Connection test returned negative".to_string(),
+                                                        Err(e) => format!("Plex Error: {}", e),
+                                                    }
+                                                }
+                                                _ => {
+                                                    let cred = (!pass.is_empty()).then(|| muvrix_core::network::generate_credential_ref("webdav", &host, port, user.trim()));
+                                                    let provider = WebDavProvider::new(
+                                                        &host,
+                                                        port,
+                                                        &path,
+                                                        https,
+                                                        (!user.is_empty()).then_some(user),
+                                                        cred,
+                                                        vault,
+                                                    );
+                                                    match provider.test_connection() {
+                                                        Ok(true) => format!("Success: WebDAV endpoint {} verified", provider.base_url()),
+                                                        Ok(false) => "Connection test returned negative".to_string(),
+                                                        Err(e) => format!("WebDAV Error: {}", e),
+                                                    }
+                                                }
+                                            };
+                                            let _ = tx.send(msg);
+                                            repaint.request_repaint();
+                                        });
                                     }
                                 });
                             })
@@ -950,6 +990,228 @@ impl MuvrixApp {
 
             if std::env::var("MUVRIX_SCROLL_TO_POOL").is_ok() {
                 pool_card.scroll_to_me(Some(egui::Align::Center));
+            }
+        });
+
+        // Section 5.2: Web Streaming & yt-dlp Integration
+        ui.add_space(10.0);
+        ui.group(|ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("5.2 Web Streaming & yt-dlp Integration")
+                    .strong()
+                    .size(14.0)
+                    .color(BrandPalette::ACCENT_BLUE),
+            );
+            ui.label(
+                RichText::new(
+                    "Resolve YouTube, Twitch, Vimeo, and HTTP web URLs with quality selection and optional browser cookies.",
+                )
+                .size(12.0)
+                .color(BrandPalette::SECONDARY_TEXT),
+            );
+            ui.add_space(6.0);
+
+            let mut ytdl_changed = false;
+            if ui
+                .checkbox(&mut self.ytdl_enabled, "Enable yt-dlp / ytdl:// Stream Resolver")
+                .changed()
+            {
+                ytdl_changed = true;
+            }
+
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Stream Quality:");
+                let presets = [
+                    ("bestvideo+bestaudio/best", "Best Available"),
+                    (
+                        "bestvideo[height<=2160]+bestaudio/best[height<=2160]",
+                        "4K UHD (<=2160p)",
+                    ),
+                    (
+                        "bestvideo[height<=1080]+bestaudio/best[height<=1080]",
+                        "1080p Full HD",
+                    ),
+                    (
+                        "bestvideo[height<=720]+bestaudio/best[height<=720]",
+                        "720p HD",
+                    ),
+                    (
+                        "bestvideo[height<=480]+bestaudio/best[height<=480]",
+                        "480p SD",
+                    ),
+                    ("bestaudio/best", "Audio Only"),
+                ];
+                let current_label = presets
+                    .iter()
+                    .find(|(fmt, _)| *fmt == self.ytdl_format)
+                    .map(|(_, l)| *l)
+                    .unwrap_or("Custom Format");
+                egui::ComboBox::from_id_salt("ytdl_quality_preset_combo")
+                    .selected_text(current_label)
+                    .show_ui(ui, |ui| {
+                        for (fmt, lbl) in presets {
+                            if ui
+                                .selectable_label(self.ytdl_format == fmt, lbl)
+                                .clicked()
+                            {
+                                self.ytdl_format = fmt.to_string();
+                                ytdl_changed = true;
+                            }
+                        }
+                    });
+
+                ui.add_space(8.0);
+                ui.label("Format String:");
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(&mut self.ytdl_format)
+                            .desired_width(240.0),
+                    )
+                    .changed()
+                {
+                    ytdl_changed = true;
+                }
+            });
+
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Browser Cookies:");
+                let browsers = [
+                    ("", "None"),
+                    ("firefox", "Firefox"),
+                    ("chromium", "Chromium"),
+                    ("chrome", "Google Chrome"),
+                    ("brave", "Brave"),
+                    ("edge", "Microsoft Edge"),
+                ];
+                let browser_label = browsers
+                    .iter()
+                    .find(|(id, _)| *id == self.ytdl_cookies_browser)
+                    .map(|(_, l)| *l)
+                    .unwrap_or("Custom");
+                egui::ComboBox::from_id_salt("ytdl_cookies_browser_combo")
+                    .selected_text(browser_label)
+                    .show_ui(ui, |ui| {
+                        for (id, lbl) in browsers {
+                            if ui
+                                .selectable_label(self.ytdl_cookies_browser == id, lbl)
+                                .clicked()
+                            {
+                                self.ytdl_cookies_browser = id.to_string();
+                                ytdl_changed = true;
+                            }
+                        }
+                    });
+            });
+
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Custom yt-dlp Binary:");
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(&mut self.ytdl_custom_path)
+                            .hint_text("Leave empty for system PATH yt-dlp")
+                            .desired_width(230.0),
+                    )
+                    .changed()
+                {
+                    ytdl_changed = true;
+                }
+                if ui.button("Browse...").clicked() {
+                    if let Some(file) = rfd::FileDialog::new()
+                        .set_title("Select yt-dlp Executable")
+                        .pick_file()
+                    {
+                        self.ytdl_custom_path = file.to_string_lossy().to_string();
+                        ytdl_changed = true;
+                    }
+                }
+                if ui.button("Check yt-dlp").clicked() {
+                    let data_dir = crate::crash::data_dir();
+                    if let Some(bin) = muvrix_core::ytdl_tools::resolve_ytdlp_binary(
+                        &self.ytdl_custom_path,
+                        Some(&data_dir),
+                    ) {
+                        self.ytdl_probe_status = Some(
+                            match std::process::Command::new(&bin).arg("--version").output() {
+                                Ok(out) if out.status.success() => format!(
+                                    "Detected: {} ({})",
+                                    bin.display(),
+                                    String::from_utf8_lossy(&out.stdout).trim()
+                                ),
+                                Ok(out) => format!(
+                                    "Exited with {} ({})",
+                                    out.status,
+                                    String::from_utf8_lossy(&out.stderr).trim()
+                                ),
+                                Err(e) => format!("Failed launching {}: {e}", bin.display()),
+                            },
+                        );
+                    } else {
+                        self.ytdl_probe_status = Some(
+                            "yt-dlp not found on PATH or in Muvrix tools folder. Click 'Download yt-dlp' to install it.".to_string(),
+                        );
+                    }
+                }
+                if ui
+                    .add_enabled(
+                        !self.ytdl_installing,
+                        egui::Button::new(if self.ytdl_installing {
+                            "Downloading yt-dlp..."
+                        } else {
+                            "Download yt-dlp"
+                        }),
+                    )
+                    .on_hover_text("Downloads official standalone yt-dlp into Muvrix's local tools folder.")
+                    .clicked()
+                {
+                    let bin_dir =
+                        muvrix_core::ytdl_tools::managed_tools_bin_dir(&crate::crash::data_dir());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    self.ytdl_installing = true;
+                    self.ytdl_install_rx = Some(rx);
+                    self.ytdl_probe_status =
+                        Some("Downloading standalone yt-dlp release...".to_string());
+                    let repaint = ui.ctx().clone();
+                    std::thread::spawn(move || {
+                        let res = muvrix_core::ytdl_tools::download_managed_ytdlp(&bin_dir);
+                        let _ = tx.send(res);
+                        repaint.request_repaint();
+                    });
+                }
+            });
+            if let Some(ref status) = self.ytdl_probe_status {
+                ui.label(
+                    RichText::new(status)
+                        .size(11.0)
+                        .color(BrandPalette::SECONDARY_TEXT),
+                );
+            }
+
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label("Quick Play URL:");
+                let url_resp = ui.add(
+                    egui::TextEdit::singleline(&mut self.ytdl_quick_url_input)
+                        .hint_text("https://... or ytdl://...")
+                        .desired_width(280.0),
+                );
+                let url_trimmed = self.ytdl_quick_url_input.trim().to_string();
+                let trigger = !url_trimmed.is_empty()
+                    && (ui.button("Play Stream").clicked()
+                        || (url_resp.lost_focus()
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter))));
+                if trigger {
+                    self.load_file(&url_trimmed);
+                    self.current_view = crate::views::AppView::Player;
+                }
+            });
+
+            if ytdl_changed {
+                self.apply_ytdl_settings();
+                self.save_media_settings();
             }
         });
     }

@@ -1,5 +1,4 @@
 use eframe::egui::{self, RichText, Stroke};
-use muvrix_player::SeekMode;
 
 use crate::app::{format_timestamp, MuvrixApp};
 use crate::branding::BrandPalette;
@@ -220,16 +219,11 @@ impl MuvrixApp {
                 });
 
             if let Some((path, pos)) = file_to_resume {
-                self.load_file(&path);
-                let _ = self.controller.seek(pos, SeekMode::Absolute);
-                let _ = self.controller.play();
-                self.pending_resume_prompt = None;
+                self.load_file_and_resume(&path, pos);
                 self.current_view = AppView::Player;
             }
             if let Some(path) = file_to_restart {
                 self.load_file(&path);
-                let _ = self.controller.seek(0.0, SeekMode::Absolute);
-                let _ = self.controller.play();
                 self.pending_resume_prompt = None;
                 self.current_view = AppView::Player;
             }

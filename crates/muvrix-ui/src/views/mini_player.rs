@@ -1,5 +1,5 @@
-use eframe::egui::{self, RichText};
-use muvrix_player::PlaybackState;
+use eframe::egui::{self, CornerRadius, Pos2, Rect, RichText, Sense, Vec2};
+use muvrix_player::{PlaybackState, SeekMode};
 
 use crate::app::{format_timestamp, MuvrixApp};
 use crate::branding::BrandPalette;
@@ -28,6 +28,11 @@ impl MuvrixApp {
                 let duration = self.controller.duration();
 
                 ui.horizontal(|ui| {
+                    // Previous media
+                    if icons::icon_button(ui, Icon::SkipPrevious, "Previous track").clicked() {
+                        let _ = self.controller.playlist_prev();
+                    }
+
                     // Play / Pause
                     let (play_icon, play_tip) = match self.controller.state() {
                         PlaybackState::Playing => (Icon::Pause, "Pause"),
@@ -48,6 +53,11 @@ impl MuvrixApp {
                     }
                     if icons::icon_button(ui, Icon::SeekForward, "Seek +5s").clicked() {
                         self.seek_relative(5.0);
+                    }
+
+                    // Next media
+                    if icons::icon_button(ui, Icon::SkipNext, "Next track").clicked() {
+                        let _ = self.controller.playlist_next();
                     }
 
                     ui.separator();
@@ -83,19 +93,55 @@ impl MuvrixApp {
                             .color(BrandPalette::SECONDARY_TEXT),
                     );
 
-                    // Mini Progress Bar
+                    // Interactive Mini Seekbar
                     let progress = if duration > 0.0 {
                         (time_pos / duration) as f32
                     } else {
                         0.0
                     }
                     .clamp(0.0, 1.0);
-
-                    let pbar = egui::ProgressBar::new(progress)
-                        .desired_width(120.0)
-                        .desired_height(6.0)
-                        .fill(BrandPalette::ACCENT_BLUE);
-                    ui.add(pbar);
+                    let (rail_rect, rail_resp) =
+                        ui.allocate_exact_size(Vec2::new(140.0, 14.0), Sense::click_and_drag());
+                    if ui.is_rect_visible(rail_rect) {
+                        let track_rect = Rect::from_center_size(
+                            rail_rect.center(),
+                            Vec2::new(rail_rect.width(), 6.0),
+                        );
+                        ui.painter().rect_filled(
+                            track_rect,
+                            CornerRadius::same(3),
+                            BrandPalette::SLATE_SURFACE,
+                        );
+                        let filled_w = track_rect.width() * progress;
+                        if filled_w > 0.5 {
+                            let fill_rect = Rect::from_min_max(
+                                track_rect.min,
+                                Pos2::new(track_rect.min.x + filled_w, track_rect.max.y),
+                            );
+                            ui.painter().rect_filled(
+                                fill_rect,
+                                CornerRadius::same(3),
+                                BrandPalette::ACCENT_BLUE,
+                            );
+                        }
+                    }
+                    if duration > 0.0 {
+                        if let Some(hover_pos) = rail_resp.hover_pos() {
+                            let frac = ((hover_pos.x - rail_rect.min.x) / rail_rect.width())
+                                .clamp(0.0, 1.0) as f64;
+                            rail_resp
+                                .clone()
+                                .on_hover_text(format_timestamp(frac * duration));
+                        }
+                        if rail_resp.clicked() || rail_resp.drag_stopped() {
+                            if let Some(pos) = rail_resp.interact_pointer_pos() {
+                                let frac = ((pos.x - rail_rect.min.x) / rail_rect.width())
+                                    .clamp(0.0, 1.0)
+                                    as f64;
+                                let _ = self.controller.seek(frac * duration, SeekMode::Absolute);
+                            }
+                        }
+                    }
 
                     // Return to Video Viewport button
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

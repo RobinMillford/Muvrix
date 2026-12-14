@@ -482,21 +482,23 @@ impl ShaderManager {
                 handle.set_property("deband-grain", settings.deband_grain.clamp(0, 4096) as i64);
         }
 
-        // Denoise (hqdn3d) video filter
-        if settings.denoise {
+        // Denoise (hqdn3d) video filter — preserve unrelated `vf` entries
+        let current_vf = handle.get_property_string("vf").unwrap_or_default();
+        let next_vf = if settings.denoise {
             let s = settings.denoise_strength.clamp(0.1, 10.0);
-            let _ = handle.set_property_string(
-                "vf",
-                &format!(
-                    "lavfi=[hqdn3d={:.1}:{:.1}:{:.1}:{:.1}]",
-                    s,
-                    s * 0.75,
-                    s * 1.25,
-                    s
-                ),
+            let hqdn3d = format!(
+                "lavfi=[hqdn3d={:.1}:{:.1}:{:.1}:{:.1}]",
+                s,
+                s * 0.75,
+                s * 1.25,
+                s
             );
+            update_hqdn3d_in_vf(&current_vf, Some(&hqdn3d))
         } else {
-            let _ = handle.set_property_string("vf", "");
+            update_hqdn3d_in_vf(&current_vf, None)
+        };
+        if next_vf != current_vf {
+            let _ = handle.set_property_string("vf", &next_vf);
         }
 
         // Video geometry & aspect ratio
@@ -1006,4 +1008,69 @@ pub fn evaluate_tone_mapping_curve(
     max_boost: f64,
 ) -> f64 {
     ShaderManager::evaluate_tone_mapping_curve(algorithm, in_nits, target_peak_nits, max_boost)
+}
+
+/// Inserts, updates, or removes the managed `hqdn3d` denoise filter inside an
+/// mpv `vf` filter chain string while preserving unrelated filters.
+pub fn update_hqdn3d_in_vf(existing_vf: &str, hqdn3d_filter: Option<&str>) -> String {
+    let mut entries = Vec::new();
+    let mut current = String::new();
+    let mut bracket_depth: usize = 0;
+
+    for ch in existing_vf.chars() {
+        match ch {
+            '[' => {
+                bracket_depth += 1;
+                current.push(ch);
+            }
+            ']' => {
+                bracket_depth = bracket_depth.saturating_sub(1);
+                current.push(ch);
+            }
+            ',' if bracket_depth == 0 => {
+                let trimmed = current.trim();
+                if !trimmed.is_empty() && !trimmed.contains("hqdn3d") {
+                    entries.push(trimmed.to_string());
+                }
+                current.clear();
+            }
+            _ => current.push(ch),
+        }
+    }
+    let trimmed = current.trim();
+    if !trimmed.is_empty() && !trimmed.contains("hqdn3d") {
+        entries.push(trimmed.to_string());
+    }
+
+    if let Some(filter) = hqdn3d_filter {
+        if !filter.trim().is_empty() {
+            entries.push(filter.trim().to_string());
+        }
+    }
+
+    entries.join(",")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::update_hqdn3d_in_vf;
+
+    #[test]
+    fn update_hqdn3d_preserves_other_vf_filters() {
+        let updated = update_hqdn3d_in_vf(
+            "lavfi=[scale=1920:1080,eq=gamma=1.1],lavfi=[hqdn3d=1.0:0.8:1.2:1.0]",
+            Some("lavfi=[hqdn3d=2.0:1.5:2.5:2.0]"),
+        );
+        assert_eq!(
+            updated,
+            "lavfi=[scale=1920:1080,eq=gamma=1.1],lavfi=[hqdn3d=2.0:1.5:2.5:2.0]"
+        );
+
+        let cleared = update_hqdn3d_in_vf(&updated, None);
+        assert_eq!(cleared, "lavfi=[scale=1920:1080,eq=gamma=1.1]");
+        assert_eq!(
+            update_hqdn3d_in_vf("lavfi=[hqdn3d=2.0:1.5:2.5:2.0]", None),
+            ""
+        );
+    }
 }
