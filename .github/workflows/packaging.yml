@@ -35,6 +35,7 @@ jobs:
 
       - name: Install release toolchain
         run: |
+          sudo grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ 2>/dev/null | xargs -r sudo rm -f || true
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             podman desktop-file-utils appstream dpkg-dev python3-yaml \
@@ -100,6 +101,7 @@ jobs:
 
       - name: Install container runtime, Flatpak and headless compositor
         run: |
+          sudo grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ 2>/dev/null | xargs -r sudo rm -f || true
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends podman flatpak weston
           chmod +x packaging/tests/*.sh
@@ -129,6 +131,7 @@ jobs:
 
       - name: Install toolchain
         run: |
+          sudo grep -rl "packages.microsoft.com" /etc/apt/sources.list.d/ 2>/dev/null | xargs -r sudo rm -f || true
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends podman flatpak python3-yaml dpkg-dev \
             desktop-file-utils appstream curl
