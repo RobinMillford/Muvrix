@@ -1,6 +1,7 @@
 //! Optional Linux desktop integration: MPRIS media controls and screen-saver
 //! inhibition. Everything degrades to a no-op when no session D-Bus is present.
 
+#[cfg(target_os = "linux")]
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

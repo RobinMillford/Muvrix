@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs::{self, File};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use std::fs;
+use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -1235,7 +1237,7 @@ mod tests {
     fn local_media_cast_server_serves_full_and_ranged_bytes() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("demo.mp4");
-        fs::write(&file, b"0123456789ABCDEF").unwrap();
+        std::fs::write(&file, b"0123456789ABCDEF").unwrap();
         let (server, url) =
             LocalMediaCastServer::start(file, "http://127.0.0.1:8200/desc.xml").unwrap();
         let local_url = format!("http://127.0.0.1:{}/demo.mp4", server.port());
