@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Vec2};
 use muvrix_player::{
-    AbLoopState, CropPreset, PlaybackState, ScalingMode, SeekMode, SteppingPreset, ThemeMode,
-    TrackInfo, TrackType,
+    AbLoopState, Anime4KPreset, CropPreset, EqualizerPreset, PlaybackState, RepeatMode,
+    ScalingMode, ScreenshotMode, SeekMode, SteppingPreset, ThemeMode, TrackInfo, TrackType,
 };
 
 use crate::app::actions::{PlayerAction, ASPECT_PRESETS};
@@ -421,7 +421,111 @@ impl MuvrixApp {
                                     format!("Seek to {}", format_timestamp_ms(slider_val))
                                 }
                             });
-                            let response = response.on_hover_text(tooltip);
+                            let mut preview_shown = false;
+                            if response.hovered() && duration > 0.0 {
+                                if let (Some(mouse_pos), Some(sec)) =
+                                    (response.hover_pos(), hover_sec)
+                                {
+                                    if let Some(cur_file) = self.controller.current_file().map(str::to_string) {
+                                        let is_local = !cur_file.contains("://")
+                                            && std::path::Path::new(&cur_file).is_file();
+                                        let bucket = ((sec / 2.0).round() as i64 * 2).max(0);
+                                        let cache_key = (cur_file.clone(), bucket);
+
+                                        if is_local
+                                            && !self.seek_preview_textures.contains_key(&cache_key)
+                                            && self.seek_preview_inflight.as_ref()
+                                                != Some(&cache_key)
+                                        {
+                                            let worker = self.seek_preview_worker.get_or_insert_with(
+                                                || {
+                                                    let egui_ctx = ctx.clone();
+                                                    muvrix_player::SeekPreviewWorker::start(
+                                                        move || {
+                                                            egui_ctx.request_repaint();
+                                                        },
+                                                    )
+                                                },
+                                            );
+                                            self.seek_preview_inflight = Some(cache_key.clone());
+                                            worker.request(cur_file.clone(), bucket, 192);
+                                        }
+
+                                        let half_card = 92.0;
+                                        let card_x = mouse_pos.x.clamp(
+                                            track_rect.min.x + half_card,
+                                            (track_rect.max.x - half_card)
+                                                .max(track_rect.min.x + half_card),
+                                        );
+                                        let cached_tex =
+                                            self.seek_preview_textures.get(&cache_key);
+                                        preview_shown = true;
+                                        egui::Area::new(egui::Id::new("seek_preview_popup"))
+                                            .fixed_pos(Pos2::new(
+                                                card_x,
+                                                track_rect.min.y - 10.0,
+                                            ))
+                                            .pivot(egui::Align2::CENTER_BOTTOM)
+                                            .order(egui::Order::Tooltip)
+                                            .interactable(false)
+                                            .show(ctx, |ui| {
+                                                egui::Frame::NONE
+                                                    .fill(BrandPalette::ELEVATED_CARD)
+                                                    .stroke(Stroke::new(
+                                                        1.0_f32,
+                                                        BrandPalette::BORDER_SLATE,
+                                                    ))
+                                                    .corner_radius(
+                                                        crate::ui_components::RADIUS_CONTROL,
+                                                    )
+                                                    .inner_margin(egui::Margin::same(6))
+                                                    .show(ui, |ui| {
+                                                        ui.vertical_centered(|ui| {
+                                                            if let Some(tex) = cached_tex {
+                                                                ui.image((
+                                                                    tex.id(),
+                                                                    Vec2::new(160.0, 90.0),
+                                                                ));
+                                                            } else if is_local {
+                                                                let (box_rect, _) = ui
+                                                                    .allocate_exact_size(
+                                                                        Vec2::new(160.0, 90.0),
+                                                                        Sense::hover(),
+                                                                    );
+                                                                ui.painter().rect_filled(
+                                                                    box_rect,
+                                                                    4.0,
+                                                                    BrandPalette::OBSIDIAN,
+                                                                );
+                                                                ui.painter().text(
+                                                                    box_rect.center(),
+                                                                    egui::Align2::CENTER_CENTER,
+                                                                    "Preview...",
+                                                                    egui::FontId::proportional(
+                                                                        11.0,
+                                                                    ),
+                                                                    BrandPalette::SECONDARY_TEXT,
+                                                                );
+                                                            }
+                                                            ui.label(
+                                                                RichText::new(tooltip.clone())
+                                                                    .size(11.5)
+                                                                    .strong()
+                                                                    .color(
+                                                                        BrandPalette::PRIMARY_TEXT,
+                                                                    ),
+                                                            );
+                                                        });
+                                                    });
+                                            });
+                                    }
+                                }
+                            }
+                            let response = if preview_shown {
+                                response
+                            } else {
+                                response.on_hover_text(tooltip)
+                            };
 
                             // Draw A-B loop highlighted region and boundary flags on slider track
                             if duration > 0.0 {
@@ -665,23 +769,31 @@ impl MuvrixApp {
                                 }
                             }
 
-                            // Duration timestamp — same optical weight as the
-                            // current time so the row reads like a player clock,
-                            // not a debug readout.
-                            ui.add_sized(
-                                [dur_w, 24.0],
-                                egui::Label::new(
-                                    RichText::new(&dur_str)
-                                        .monospace()
-                                        .size(16.0)
-                                        .color(BrandPalette::PRIMARY_TEXT.gamma_multiply(0.82)),
+                            // Duration / Remaining timestamp toggle — click to switch Total vs -Remaining
+                            let dur_display = if self.show_remaining_time && duration > 0.0 {
+                                format!("-{remaining_str}")
+                            } else {
+                                dur_str.clone()
+                            };
+                            let dur_resp = ui
+                                .add_sized(
+                                    [dur_w, 24.0],
+                                    egui::Label::new(
+                                        RichText::new(dur_display)
+                                            .monospace()
+                                            .size(16.0)
+                                            .color(BrandPalette::PRIMARY_TEXT.gamma_multiply(0.82)),
+                                    )
+                                    .sense(Sense::click())
+                                    .selectable(false),
                                 )
-                                .selectable(false),
-                            )
-                            .on_hover_text(format!(
-                                "Duration: {} (Remaining: -{})",
-                                dur_str, remaining_str
-                            ));
+                                .on_hover_text(format!(
+                                    "Duration: {} | Remaining: -{}\nClick to toggle display",
+                                    dur_str, remaining_str
+                                ));
+                            if dur_resp.clicked() {
+                                self.show_remaining_time = !self.show_remaining_time;
+                            }
                         });
 
                         // -------------------------------------------------------------
@@ -710,30 +822,36 @@ impl MuvrixApp {
                                 egui::vec2(third, 44.0),
                                 egui::Layout::left_to_right(egui::Align::Center),
                                 |ui| {
+                                    let playlist_tip = self
+                                        .keybindings
+                                        .with_label("Playlist", PlayerAction::TogglePlaylistDrawer);
                                     if !self.is_cinema_mode
                                         && icons::icon_button_sized(
                                             ui,
                                             Icon::Playlist,
                                             Vec2::new(28.0, 26.0),
-                                            "Playlist (Ctrl+L)",
+                                            &playlist_tip,
                                         )
                                         .clicked()
                                     {
                                         self.show_playlist_drawer = !self.show_playlist_drawer;
                                     }
 
-                                    let (mute_icon, mute_tip) = if self.controller.is_muted() {
-                                        (Icon::VolumeMuted, "Unmute (M)")
+                                    let (mute_icon, mute_label) = if self.controller.is_muted() {
+                                        (Icon::VolumeMuted, "Unmute")
                                     } else if self.controller.volume() < 40.0 {
-                                        (Icon::VolumeLow, "Mute (M)")
+                                        (Icon::VolumeLow, "Mute")
                                     } else {
-                                        (Icon::VolumeHigh, "Mute (M)")
+                                        (Icon::VolumeHigh, "Mute")
                                     };
+                                    let mute_tip = self
+                                        .keybindings
+                                        .with_label(mute_label, PlayerAction::ToggleMute);
                                     if icons::icon_button_sized(
                                         ui,
                                         mute_icon,
                                         Vec2::new(26.0, 26.0),
-                                        mute_tip,
+                                        &mute_tip,
                                     )
                                     .clicked()
                                     {
@@ -898,7 +1016,7 @@ impl MuvrixApp {
                                         ui,
                                         Icon::More,
                                         Vec2::new(28.0, 26.0),
-                                        "More playback controls (Alt+M)",
+                                        "More playback controls",
                                     )
                                     .clicked()
                                     {
@@ -949,6 +1067,9 @@ impl MuvrixApp {
                                     }
                                     self.subtitle_track_menu(ui);
                                     self.audio_track_menu(ui);
+                                    if !narrow {
+                                        self.video_track_menu(ui);
+                                    }
                                 },
                             );
                         });
@@ -964,6 +1085,8 @@ impl MuvrixApp {
         self.render_player_view_popover(ctx);
         self.render_playback_stats(ctx);
         self.render_sync_panel(ctx);
+        self.render_online_subtitle_modal(ctx);
+        self.render_devices_and_cast_modal(ctx);
         self.render_osd(ctx);
 
         // ---------------------------------------------------------------------
@@ -977,33 +1100,204 @@ impl MuvrixApp {
                     return;
                 }
 
-                // Sense both clicks (play/pause) and double-clicks (fullscreen)
+                // Sense clicks, double-clicks, middle/side buttons, scroll wheel, and trackpad pinch
                 let (rect, response) = ui.allocate_exact_size(available_size, Sense::click());
 
                 if response.double_clicked() {
-                    self.toggle_fullscreen(ctx);
+                    let act = self.mouse_bindings.double_click;
+                    self.execute_mouse_action(act, ctx);
                 } else if response.clicked() && *self.controller.state() != PlaybackState::Idle {
-                    self.toggle_pause();
+                    let act = self.mouse_bindings.single_click;
+                    self.execute_mouse_action(act, ctx);
+                } else if response.middle_clicked() {
+                    let act = self.mouse_bindings.middle_click;
+                    self.execute_mouse_action(act, ctx);
                 }
 
-                // Mouse wheel over the video adjusts volume; horizontal wheel
-                // seeks. Both are also available from the keyboard.
                 if response.hovered() {
-                    let (dy, dx) =
-                        ctx.input(|i| (i.smooth_scroll_delta.y, i.smooth_scroll_delta.x));
-                    if dy.abs() > 0.5 {
-                        let step = if dy > 0.0 { 2.5 } else { -2.5 };
-                        let _ = self.controller.adjust_volume(step);
-                        self.push_osd(format!("Volume: {:.0}%", self.controller.volume()));
-                    } else if dx.abs() > 0.5 {
-                        self.execute_player_action(
-                            if dx > 0.0 {
-                                PlayerAction::SeekForwardShort
-                            } else {
-                                PlayerAction::SeekBackwardShort
-                            },
-                            ctx,
-                        );
+                    let (
+                        discrete_dx,
+                        discrete_dy,
+                        point_dx,
+                        point_dy,
+                        zoom_delta,
+                        back_pressed,
+                        fwd_pressed,
+                    ) = ctx.input(|i| {
+                        let mut d_x = 0.0_f32;
+                        let mut d_y = 0.0_f32;
+                        let mut p_x = 0.0_f32;
+                        let mut p_y = 0.0_f32;
+                        for ev in &i.events {
+                            if let egui::Event::MouseWheel { unit, delta, .. } = ev {
+                                match unit {
+                                    egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
+                                        d_x += delta.x;
+                                        d_y += delta.y;
+                                    }
+                                    egui::MouseWheelUnit::Point => {
+                                        p_x += delta.x;
+                                        p_y += delta.y;
+                                    }
+                                }
+                            }
+                        }
+                        if d_x == 0.0 && d_y == 0.0 && p_x == 0.0 && p_y == 0.0 {
+                            p_x = i.smooth_scroll_delta.x;
+                            p_y = i.smooth_scroll_delta.y;
+                        }
+                        (
+                            d_x,
+                            d_y,
+                            p_x,
+                            p_y,
+                            i.zoom_delta(),
+                            i.pointer.button_pressed(egui::PointerButton::Extra1),
+                            i.pointer.button_pressed(egui::PointerButton::Extra2),
+                        )
+                    });
+                    if back_pressed {
+                        let act = self.mouse_bindings.side_back;
+                        self.execute_mouse_action(act, ctx);
+                    }
+                    if fwd_pressed {
+                        let act = self.mouse_bindings.side_forward;
+                        self.execute_mouse_action(act, ctx);
+                    }
+                    if self.mouse_bindings.pinch_to_zoom && (zoom_delta - 1.0).abs() > 0.01 {
+                        self.video_settings.zoom =
+                            (self.video_settings.zoom + (zoom_delta as f64).ln()).clamp(-1.0, 2.0);
+                        self.apply_video_enhancements();
+                        self.push_osd(format!("Zoom: {:.2}", self.video_settings.zoom));
+                    }
+
+                    let wheel_y_dir = if self.mouse_bindings.invert_wheel_y {
+                        -1.0_f32
+                    } else {
+                        1.0_f32
+                    };
+                    let vol_step = self.mouse_bindings.wheel_volume_step.clamp(0.5, 25.0);
+                    let seek_secs = self.mouse_bindings.wheel_seek_secs.clamp(1.0, 120.0);
+
+                    // Accumulate smooth trackpad Point events into bounded steps and
+                    // optionally detect rapid horizontal 2-finger flicks.
+                    let now = std::time::Instant::now();
+                    if self
+                        .trackpad_last_scroll_at
+                        .map(|t| now.duration_since(t) > std::time::Duration::from_millis(220))
+                        .unwrap_or(true)
+                    {
+                        self.trackpad_accum_x = 0.0;
+                        self.trackpad_accum_y = 0.0;
+                    }
+                    let mut trackpad_step_x = 0.0_f32;
+                    let mut trackpad_step_y = 0.0_f32;
+                    if point_dx.abs() > 0.01 || point_dy.abs() > 0.01 {
+                        self.trackpad_last_scroll_at = Some(now);
+                        match classify_trackpad_point_delta(
+                            &mut self.trackpad_accum_x,
+                            &mut self.trackpad_accum_y,
+                            point_dx,
+                            point_dy,
+                            self.mouse_bindings.trackpad_swipe_track,
+                            self.trackpad_last_swipe_at
+                                .map(|t| {
+                                    now.duration_since(t) > std::time::Duration::from_millis(320)
+                                })
+                                .unwrap_or(true),
+                        ) {
+                            TrackpadGestureOutput::SwipeNext => {
+                                self.trackpad_last_swipe_at = Some(now);
+                                let _ = self.controller.playlist_next();
+                                self.controller.prefetch_next_track();
+                                self.push_osd("Next Track (Swipe)");
+                            }
+                            TrackpadGestureOutput::SwipePrev => {
+                                self.trackpad_last_swipe_at = Some(now);
+                                let _ = self.controller.playlist_prev();
+                                self.controller.prefetch_next_track();
+                                self.push_osd("Previous Track (Swipe)");
+                            }
+                            TrackpadGestureOutput::ScrollSteps { step_x, step_y } => {
+                                trackpad_step_x = step_x;
+                                trackpad_step_y = step_y;
+                            }
+                        }
+                    }
+
+                    let eff_dy = if discrete_dy.abs() > 0.01 {
+                        discrete_dy * wheel_y_dir
+                    } else {
+                        trackpad_step_y * wheel_y_dir
+                    };
+                    let eff_dx = if discrete_dx.abs() > 0.01 {
+                        discrete_dx
+                    } else {
+                        trackpad_step_x
+                    };
+
+                    if eff_dy.abs() > 0.01 {
+                        match self.mouse_bindings.wheel_vertical {
+                            muvrix_player::WheelAction::None => {}
+                            muvrix_player::WheelAction::Volume => {
+                                let step = if eff_dy > 0.0 { vol_step } else { -vol_step };
+                                let _ = self.controller.adjust_volume(step);
+                                self.push_osd(format!("Volume: {:.0}%", self.controller.volume()));
+                            }
+                            muvrix_player::WheelAction::Seek => {
+                                let delta = if eff_dy > 0.0 { seek_secs } else { -seek_secs };
+                                let _ = self.controller.seek_relative(delta);
+                                self.push_osd(format!(
+                                    "Seek {}",
+                                    if delta > 0.0 {
+                                        format!("+{delta:.0}s")
+                                    } else {
+                                        format!("{delta:.0}s")
+                                    }
+                                ));
+                            }
+                            muvrix_player::WheelAction::Speed => {
+                                self.execute_player_action(
+                                    if eff_dy > 0.0 {
+                                        PlayerAction::SpeedIncrease
+                                    } else {
+                                        PlayerAction::SpeedDecrease
+                                    },
+                                    ctx,
+                                );
+                            }
+                        }
+                    } else if eff_dx.abs() > 0.01 {
+                        match self.mouse_bindings.wheel_horizontal {
+                            muvrix_player::WheelAction::None => {}
+                            muvrix_player::WheelAction::Seek => {
+                                let delta = if eff_dx > 0.0 { seek_secs } else { -seek_secs };
+                                let _ = self.controller.seek_relative(delta);
+                                self.push_osd(format!(
+                                    "Seek {}",
+                                    if delta > 0.0 {
+                                        format!("+{delta:.0}s")
+                                    } else {
+                                        format!("{delta:.0}s")
+                                    }
+                                ));
+                            }
+                            muvrix_player::WheelAction::Volume => {
+                                let step = if eff_dx > 0.0 { vol_step } else { -vol_step };
+                                let _ = self.controller.adjust_volume(step);
+                                self.push_osd(format!("Volume: {:.0}%", self.controller.volume()));
+                            }
+                            muvrix_player::WheelAction::Speed => {
+                                self.execute_player_action(
+                                    if eff_dx > 0.0 {
+                                        PlayerAction::SpeedIncrease
+                                    } else {
+                                        PlayerAction::SpeedDecrease
+                                    },
+                                    ctx,
+                                );
+                            }
+                        }
                     }
                 }
 
@@ -1225,13 +1519,12 @@ impl MuvrixApp {
                             } else {
                                 "Open Stream URL..."
                             };
-                            if icons::icon_text_button(
-                                ui,
-                                Icon::Search,
-                                url_btn_text,
-                                "Toggle network stream URL input (Ctrl+U)",
-                            )
-                            .clicked()
+                            let url_tip = self.keybindings.with_label(
+                                "Toggle network stream URL input",
+                                PlayerAction::OpenStreamUrl,
+                            );
+                            if icons::icon_text_button(ui, Icon::Search, url_btn_text, &url_tip)
+                                .clicked()
                             {
                                 self.player_empty_url_input_open =
                                     !self.player_empty_url_input_open;
@@ -1300,7 +1593,7 @@ impl MuvrixApp {
                             .inner_margin(egui::Margin::symmetric(10, 6))
                             .show(&mut child_ui, |ui| {
                                 ui.horizontal_wrapped(|ui| {
-                                    let mut render_hint = |key: &str, desc: &str| {
+                                    let render_hint = |ui: &mut egui::Ui, key: &str, desc: &str| {
                                         ui.label(
                                             RichText::new(key)
                                                 .monospace()
@@ -1315,14 +1608,58 @@ impl MuvrixApp {
                                         );
                                         ui.add_space(6.0);
                                     };
-                                    render_hint("Space", "Play/Pause");
-                                    render_hint("←/→", "Seek 5s");
-                                    render_hint("↑/↓", "Vol ±5%");
-                                    render_hint("M", "Mute");
-                                    render_hint("F", "Fullscreen");
-                                    render_hint("L", "A-B Loop");
-                                    render_hint("Ctrl+D", "Decks");
-                                    render_hint("Alt+M", "More");
+                                    let hint_pairs: [(&str, String); 8] = [
+                                        (
+                                            "Play/Pause",
+                                            self.keybindings.hint(PlayerAction::PlayPause),
+                                        ),
+                                        (
+                                            "Seek",
+                                            match (
+                                                self.keybindings
+                                                    .hint(PlayerAction::SeekBackwardShort),
+                                                self.keybindings
+                                                    .hint(PlayerAction::SeekForwardShort),
+                                            ) {
+                                                (b, f) if !b.is_empty() || !f.is_empty() => {
+                                                    format!("{b}/{f}")
+                                                }
+                                                _ => String::new(),
+                                            },
+                                        ),
+                                        (
+                                            "Vol",
+                                            match (
+                                                self.keybindings.hint(PlayerAction::VolumeDown),
+                                                self.keybindings.hint(PlayerAction::VolumeUp),
+                                            ) {
+                                                (d, u) if !d.is_empty() || !u.is_empty() => {
+                                                    format!("{d}/{u}")
+                                                }
+                                                _ => String::new(),
+                                            },
+                                        ),
+                                        ("Mute", self.keybindings.hint(PlayerAction::ToggleMute)),
+                                        (
+                                            "Fullscreen",
+                                            self.keybindings.hint(PlayerAction::ToggleFullscreen),
+                                        ),
+                                        (
+                                            "A-B Loop",
+                                            self.keybindings.hint(PlayerAction::ToggleAbLoop),
+                                        ),
+                                        (
+                                            "Queue",
+                                            self.keybindings
+                                                .hint(PlayerAction::TogglePlaylistDrawer),
+                                        ),
+                                        ("URL", self.keybindings.hint(PlayerAction::OpenStreamUrl)),
+                                    ];
+                                    for (desc, key) in hint_pairs {
+                                        if !key.is_empty() {
+                                            render_hint(ui, &key, desc);
+                                        }
+                                    }
                                 });
                             });
                     }
@@ -1415,52 +1752,152 @@ impl MuvrixApp {
                         });
                     }
                     PlaybackState::Ended => {
-                        let center_pos = rect.center();
-                        let card_rect =
-                            egui::Rect::from_center_size(center_pos, Vec2::new(320.0, 135.0));
-                        ui.painter().rect(
-                            card_rect,
-                            8.0_f32,
-                            BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 230),
-                            Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE),
-                            egui::StrokeKind::Inside,
-                        );
-                        let mut child_ui = ui.new_child(
-                            egui::UiBuilder::new()
-                                .max_rect(card_rect.shrink(14.0))
-                                .layout(egui::Layout::top_down(egui::Align::Center)),
-                        );
-                        child_ui.add_space(6.0);
-                        child_ui.label(
-                            RichText::new("Playback Finished")
-                                .strong()
-                                .size(15.0)
-                                .color(BrandPalette::PRIMARY_TEXT),
-                        );
-                        child_ui.add_space(12.0);
-                        child_ui.horizontal(|ui| {
-                            if icons::icon_text_button(
-                                ui,
-                                Icon::Replay,
-                                "Replay",
-                                "Replay from start",
-                            )
-                            .clicked()
-                            {
-                                let _ = self.controller.seek(0.0, SeekMode::Absolute);
-                                let _ = self.controller.play();
+                        let next_item_title = if !self.up_next_cancelled
+                            && self.controller.repeat_mode() == RepeatMode::Off
+                        {
+                            let playlist = self.controller.playlist();
+                            self.controller
+                                .playlist_pos()
+                                .and_then(|pos| pos.checked_add(1))
+                                .and_then(|next_idx| playlist.get(next_idx))
+                                .map(|item| {
+                                    item.title
+                                        .clone()
+                                        .filter(|t| !t.trim().is_empty())
+                                        .unwrap_or_else(|| item.filename.clone())
+                                })
+                        } else {
+                            None
+                        };
+
+                        if let Some(next_title) = next_item_title {
+                            let started = *self
+                                .up_next_countdown_started
+                                .get_or_insert_with(std::time::Instant::now);
+                            let total_wait = 5_u64;
+                            let elapsed_secs = started.elapsed().as_secs();
+                            if elapsed_secs >= total_wait {
+                                self.up_next_countdown_started = None;
+                                let _ = self.controller.playlist_next();
+                                self.controller.prefetch_next_track();
+                            } else {
+                                let secs_left = total_wait - elapsed_secs;
+                                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+
+                                let center_pos = rect.center();
+                                let card_rect = egui::Rect::from_center_size(
+                                    center_pos,
+                                    Vec2::new(380.0, 155.0),
+                                );
+                                ui.painter().rect(
+                                    card_rect,
+                                    8.0_f32,
+                                    BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 236),
+                                    Stroke::new(1.2_f32, BrandPalette::ELECTRIC_LIME),
+                                    egui::StrokeKind::Inside,
+                                );
+                                let mut child_ui = ui.new_child(
+                                    egui::UiBuilder::new()
+                                        .max_rect(card_rect.shrink(14.0))
+                                        .layout(egui::Layout::top_down(egui::Align::Center)),
+                                );
+                                child_ui.add_space(4.0);
+                                child_ui.label(
+                                    RichText::new(format!("Up Next in {secs_left}s"))
+                                        .strong()
+                                        .size(15.0)
+                                        .color(BrandPalette::ELECTRIC_LIME),
+                                );
+                                child_ui.add_space(4.0);
+                                child_ui.add(
+                                    egui::Label::new(
+                                        RichText::new(next_title)
+                                            .size(12.5)
+                                            .color(BrandPalette::PRIMARY_TEXT),
+                                    )
+                                    .truncate(),
+                                );
+                                child_ui.add_space(12.0);
+                                child_ui.horizontal(|ui| {
+                                    if icons::primary_icon_button_text(
+                                        ui,
+                                        Icon::SkipNext,
+                                        "Play Next",
+                                        "Start next track immediately",
+                                    )
+                                    .clicked()
+                                    {
+                                        self.up_next_countdown_started = None;
+                                        let _ = self.controller.playlist_next();
+                                        self.controller.prefetch_next_track();
+                                    }
+                                    if ui.button("Cancel").clicked() {
+                                        self.up_next_cancelled = true;
+                                        self.up_next_countdown_started = None;
+                                    }
+                                    if icons::icon_text_button(
+                                        ui,
+                                        Icon::Replay,
+                                        "Replay",
+                                        "Replay from start",
+                                    )
+                                    .clicked()
+                                    {
+                                        self.up_next_cancelled = true;
+                                        self.up_next_countdown_started = None;
+                                        let _ = self.controller.seek(0.0, SeekMode::Absolute);
+                                        let _ = self.controller.play();
+                                    }
+                                });
                             }
-                            if icons::icon_text_button(
-                                ui,
-                                Icon::FolderOpen,
-                                "Open File...",
-                                "Open another media file",
-                            )
-                            .clicked()
-                            {
-                                self.open_file_dialog();
-                            }
-                        });
+                        } else {
+                            let center_pos = rect.center();
+                            let card_rect =
+                                egui::Rect::from_center_size(center_pos, Vec2::new(320.0, 135.0));
+                            ui.painter().rect(
+                                card_rect,
+                                8.0_f32,
+                                BrandPalette::with_alpha(BrandPalette::SECONDARY_BG, 230),
+                                Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE),
+                                egui::StrokeKind::Inside,
+                            );
+                            let mut child_ui = ui.new_child(
+                                egui::UiBuilder::new()
+                                    .max_rect(card_rect.shrink(14.0))
+                                    .layout(egui::Layout::top_down(egui::Align::Center)),
+                            );
+                            child_ui.add_space(6.0);
+                            child_ui.label(
+                                RichText::new("Playback Finished")
+                                    .strong()
+                                    .size(15.0)
+                                    .color(BrandPalette::PRIMARY_TEXT),
+                            );
+                            child_ui.add_space(12.0);
+                            child_ui.horizontal(|ui| {
+                                if icons::icon_text_button(
+                                    ui,
+                                    Icon::Replay,
+                                    "Replay",
+                                    "Replay from start",
+                                )
+                                .clicked()
+                                {
+                                    let _ = self.controller.seek(0.0, SeekMode::Absolute);
+                                    let _ = self.controller.play();
+                                }
+                                if icons::icon_text_button(
+                                    ui,
+                                    Icon::FolderOpen,
+                                    "Open File...",
+                                    "Open another media file",
+                                )
+                                .clicked()
+                                {
+                                    self.open_file_dialog();
+                                }
+                            });
+                        }
                     }
                     PlaybackState::Playing | PlaybackState::Paused => {
                         let force_audio_view = std::env::var("MUVRIX_AUDIO_PLAYBACK_MODE").is_ok()
@@ -1470,6 +1907,25 @@ impl MuvrixApp {
                             self.render_audio_player_viewport(ui, rect);
                         }
                     }
+                }
+
+                // Visual Drag-and-Drop Hover Dropzone
+                if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+                    let drop_rect = rect.shrink(14.0);
+                    ui.painter().rect(
+                        drop_rect,
+                        10.0_f32,
+                        BrandPalette::with_alpha(BrandPalette::OBSIDIAN, 185),
+                        Stroke::new(2.0_f32, BrandPalette::ELECTRIC_LIME),
+                        egui::StrokeKind::Inside,
+                    );
+                    ui.painter().text(
+                        drop_rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "Drop media or subtitle files to play / attach",
+                        egui::FontId::proportional(18.0),
+                        BrandPalette::ELECTRIC_LIME,
+                    );
                 }
             });
 
@@ -1549,14 +2005,18 @@ impl MuvrixApp {
                                 }
                             });
 
-                        let back_tip =
-                            format!("Step backward [{}] (,)", self.stepping_preset.label());
+                        let back_tip = self.keybindings.with_label(
+                            &format!("Step backward [{}]", self.stepping_preset.label()),
+                            PlayerAction::FrameStepBack,
+                        );
                         if ui.button("Step Back").on_hover_text(back_tip).clicked() {
                             let _ = self.controller.step_preset_backward(self.stepping_preset);
                         }
 
-                        let fwd_tip =
-                            format!("Step forward [{}] (.)", self.stepping_preset.label());
+                        let fwd_tip = self.keybindings.with_label(
+                            &format!("Step forward [{}]", self.stepping_preset.label()),
+                            PlayerAction::FrameStepForward,
+                        );
                         if ui.button("Step Fwd").on_hover_text(fwd_tip).clicked() {
                             let _ = self.controller.step_preset_forward(self.stepping_preset);
                         }
@@ -1737,6 +2197,200 @@ impl MuvrixApp {
                     if ui.checkbox(&mut vis, "Primary Subtitles Visible").changed() {
                         let _ = self.controller.set_subtitle_visibility(vis);
                     }
+                    if ui
+                        .checkbox(&mut self.secondary_sub_visible, "Secondary Subtitles Visible")
+                        .changed()
+                    {
+                        let _ = self
+                            .controller
+                            .set_secondary_sub_visibility(self.secondary_sub_visible);
+                    }
+
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.add_space(6.0);
+
+                    // Section 2b: Chapters, A-B Loop, Repeat, Shuffle & Bookmarks
+                    ui.label(
+                        RichText::new("Queue, Chapters, A-B Loop & Bookmarks")
+                            .strong()
+                            .color(BrandPalette::ELECTRIC_LIME),
+                    );
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        let rep_label = match self.controller.repeat_mode() {
+                            RepeatMode::Off => "Repeat: Off",
+                            RepeatMode::One => "Repeat: One",
+                            RepeatMode::All => "Repeat: All",
+                        };
+                        if ui.button(rep_label).clicked() {
+                            self.execute_player_action(PlayerAction::ToggleRepeatMode, ctx);
+                        }
+                        if ui.button("Shuffle").clicked() {
+                            self.execute_shuffle();
+                        }
+                        let ab_label = match self.controller.ab_loop_state() {
+                            AbLoopState::None => "Set A-B (A)".to_string(),
+                            AbLoopState::PointA(a) => {
+                                format!("Set B (A={})", format_timestamp(a))
+                            }
+                            AbLoopState::Loop { a, b } => {
+                                format!("Loop {}–{}", format_timestamp(a), format_timestamp(b))
+                            }
+                        };
+                        if ui.button(ab_label).clicked() {
+                            self.execute_player_action(PlayerAction::ToggleAbLoop, ctx);
+                        }
+                        if self.controller.ab_loop_state() != AbLoopState::None
+                            && ui.small_button("Clear A-B").clicked()
+                        {
+                            let _ = self.controller.clear_ab_loop();
+                            self.push_osd("A-B loop cleared");
+                        }
+                        if let AbLoopState::Loop { a, b } = self.controller.ab_loop_state() {
+                            if ui
+                                .add_enabled(
+                                    !self.clip_export_running,
+                                    egui::Button::new("Export Clip...").small(),
+                                )
+                                .on_hover_text("Losslessly trim A-B segment using FFmpeg")
+                                .clicked()
+                            {
+                                self.export_ab_clip_ffmpeg(ctx, a, b);
+                            }
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        let rec_label = if self.recording_output_path.is_some() {
+                            "Stop Recording"
+                        } else {
+                            "Record Stream..."
+                        };
+                        if ui.small_button(rec_label).clicked() {
+                            self.toggle_stream_recording();
+                        }
+                        if ui.small_button("Disc / Capture / Cast...").clicked() {
+                            self.detected_devices = muvrix_core::detect_local_media_devices();
+                            self.devices_modal_open = true;
+                        }
+                        if let Some(ref p) = self.recording_output_path {
+                            ui.label(
+                                RichText::new(format!(
+                                    "REC -> {}",
+                                    std::path::Path::new(p)
+                                        .file_name()
+                                        .and_then(|n| n.to_str())
+                                        .unwrap_or("stream")
+                                ))
+                                .size(10.0)
+                                .color(BrandPalette::DANGER_RED),
+                            );
+                        } else if self.clip_export_running {
+                            ui.label(
+                                RichText::new("Exporting A-B clip...")
+                                    .size(10.0)
+                                    .color(BrandPalette::GOLD),
+                            );
+                        }
+                    });
+
+                    let chapters: Vec<_> = self.controller.chapters().to_vec();
+                    if !chapters.is_empty() {
+                        let cur_chap = self.controller.current_chapter();
+                        let selected_chap_text = cur_chap
+                            .and_then(|idx| usize::try_from(idx).ok())
+                            .and_then(|idx| chapters.get(idx))
+                            .map(|c| {
+                                format!(
+                                    "Ch {}: {} ({})",
+                                    c.index + 1,
+                                    c.title,
+                                    format_timestamp(c.time)
+                                )
+                            })
+                            .unwrap_or_else(|| format!("Chapters ({})", chapters.len()));
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            if ui.small_button("Prev Ch").clicked() {
+                                self.execute_player_action(PlayerAction::PreviousChapter, ctx);
+                            }
+                            egui::ComboBox::from_id_salt("popover_chapters_combo")
+                                .selected_text(selected_chap_text)
+                                .width(200.0)
+                                .show_ui(ui, |ui| {
+                                    for ch in &chapters {
+                                        let label = format!(
+                                            "{}. {} ({})",
+                                            ch.index + 1,
+                                            ch.title,
+                                            format_timestamp(ch.time)
+                                        );
+                                        if ui
+                                            .selectable_label(cur_chap == Some(ch.index), label)
+                                            .clicked()
+                                        {
+                                            let _ = self.controller.set_chapter(ch.index);
+                                        }
+                                    }
+                                });
+                            if ui.small_button("Next Ch").clicked() {
+                                self.execute_player_action(PlayerAction::NextChapter, ctx);
+                            }
+                        });
+                    }
+
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .small_button("+ Add Bookmark Here")
+                            .on_hover_text(
+                                self.keybindings
+                                    .with_label("Bookmark current position", PlayerAction::AddBookmark),
+                            )
+                            .clicked()
+                        {
+                            self.execute_player_action(PlayerAction::AddBookmark, ctx);
+                        }
+                        if ui.small_button("Screenshot (No Subs)").clicked() {
+                            self.capture_screenshot(ScreenshotMode::Video);
+                        }
+                        if ui.small_button("Screenshot (Window)").clicked() {
+                            self.capture_screenshot(ScreenshotMode::Window);
+                        }
+                    });
+                    if !self.active_bookmarks.is_empty() {
+                        let mut jump_ts: Option<f64> = None;
+                        let mut del_bm: Option<i64> = None;
+                        egui::ScrollArea::vertical()
+                            .id_salt("popover_bookmarks_scroll")
+                            .max_height(88.0)
+                            .show(ui, |ui| {
+                                for bm in &self.active_bookmarks {
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .small_button(format!(
+                                                "{} · {}",
+                                                format_timestamp(bm.timestamp_seconds()),
+                                                bm.label
+                                            ))
+                                            .clicked()
+                                        {
+                                            jump_ts = Some(bm.timestamp_seconds());
+                                        }
+                                        if ui.small_button("×").on_hover_text("Delete bookmark").clicked() {
+                                            del_bm = Some(bm.id);
+                                        }
+                                    });
+                                }
+                            });
+                        if let Some(ts) = jump_ts {
+                            let _ = self.controller.seek(ts, SeekMode::Absolute);
+                        }
+                        if let Some(id) = del_bm {
+                            let _ = self.db.delete_bookmark(id);
+                            self.refresh_active_bookmarks();
+                        }
+                    }
 
                     ui.add_space(8.0);
                     ui.separator();
@@ -1825,13 +2479,17 @@ impl MuvrixApp {
 
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
+                        let stats_tip = self.keybindings.with_label(
+                            "Real libmpv timing, drop and sync counters",
+                            PlayerAction::ToggleStatistics,
+                        );
                         if ui
                             .button(if self.show_playback_stats {
                                 "Hide statistics"
                             } else {
                                 "Playback statistics"
                             })
-                            .on_hover_text("Real libmpv timing, drop and sync counters (Ctrl+I)")
+                            .on_hover_text(stats_tip)
                             .clicked()
                         {
                             self.show_playback_stats = !self.show_playback_stats;
@@ -1855,7 +2513,7 @@ impl MuvrixApp {
 
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new("Alt+M toggles, Esc dismisses")
+                        RichText::new("Esc dismisses")
                             .size(10.0)
                             .color(BrandPalette::MUTED_TEXT),
                     );
@@ -2177,7 +2835,18 @@ impl MuvrixApp {
             .show(ctx, |ui| {
                 ui.set_width(width);
                 ui.set_opacity(self.overlay_alpha);
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), Sense::hover());
+                let draggable = self.is_pip || self.borderless_mode;
+                let (rect, top_resp) = ui.allocate_exact_size(
+                    egui::vec2(width, height),
+                    if draggable {
+                        Sense::drag()
+                    } else {
+                        Sense::hover()
+                    },
+                );
+                if draggable && top_resp.drag_started() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                }
                 self.top_overlay_rect = Some(rect);
 
                 // Gradient: opaque at the top edge, transparent above the video.
@@ -2256,11 +2925,19 @@ impl MuvrixApp {
 
                 child.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (fs_icon, fs_tip) = if self.is_fullscreen || self.is_cinema_mode {
-                        (Icon::Windowed, "Exit fullscreen (F / Esc / Shift+Enter)")
+                        (
+                            Icon::Windowed,
+                            self.keybindings
+                                .with_label("Exit fullscreen", PlayerAction::ExitFullscreen),
+                        )
                     } else {
-                        (Icon::Fullscreen, "Fullscreen (F / F11)")
+                        (
+                            Icon::Fullscreen,
+                            self.keybindings
+                                .with_label("Fullscreen", PlayerAction::ToggleFullscreen),
+                        )
                     };
-                    if icons::icon_button_sized(ui, fs_icon, Vec2::new(28.0, 26.0), fs_tip)
+                    if icons::icon_button_sized(ui, fs_icon, Vec2::new(28.0, 26.0), &fs_tip)
                         .clicked()
                     {
                         if self.is_cinema_mode {
@@ -2286,12 +2963,15 @@ impl MuvrixApp {
 
                         ui.add_space(2.0);
 
-                        let pin_tip = if self.always_on_top {
+                        let pin_base = if self.always_on_top {
                             "Always on top: on"
                         } else {
                             "Always on top: off"
                         };
-                        if icons::icon_button_sized(ui, Icon::Pin, Vec2::new(26.0, 26.0), pin_tip)
+                        let pin_tip = self
+                            .keybindings
+                            .with_label(pin_base, PlayerAction::ToggleAlwaysOnTop);
+                        if icons::icon_button_sized(ui, Icon::Pin, Vec2::new(26.0, 26.0), &pin_tip)
                             .clicked()
                         {
                             self.execute_player_action(PlayerAction::ToggleAlwaysOnTop, ctx);
@@ -2299,17 +2979,30 @@ impl MuvrixApp {
 
                         ui.add_space(2.0);
 
-                        if width >= 780.0 {
-                            let pip_tip = if self.is_pip {
-                                "Exit mini-player (I)"
+                        if self.borderless_mode
+                            && !self.is_pip
+                            && ui
+                                .small_button("Titlebar")
+                                .on_hover_text("Restore window title bar (Exit borderless mode)")
+                                .clicked()
+                        {
+                            self.toggle_borderless(ctx);
+                        }
+
+                        if width >= 780.0 || self.is_pip {
+                            let pip_base = if self.is_pip {
+                                "Exit mini-player"
                             } else {
-                                "Mini-player (I)"
+                                "Mini-player"
                             };
+                            let pip_tip = self
+                                .keybindings
+                                .with_label(pip_base, PlayerAction::ToggleMiniPlayer);
                             if icons::icon_button_sized(
                                 ui,
                                 Icon::Pip,
                                 Vec2::new(26.0, 26.0),
-                                pip_tip,
+                                &pip_tip,
                             )
                             .clicked()
                             {
@@ -2359,10 +3052,114 @@ impl MuvrixApp {
                             .color(BrandPalette::MUTED_TEXT),
                     );
                 }
+                ui.separator();
+                if ui
+                    .checkbox(&mut self.equalizer_settings.is_enabled, "Equalizer Enabled")
+                    .changed()
+                {
+                    self.apply_equalizer_settings();
+                    self.save_media_settings();
+                }
+                ui.menu_button(
+                    format!(
+                        "EQ Preset: {}",
+                        self.equalizer_settings.active_preset.as_str()
+                    ),
+                    |ui| {
+                        for preset in [
+                            EqualizerPreset::Flat,
+                            EqualizerPreset::BassBoost,
+                            EqualizerPreset::VocalClarity,
+                            EqualizerPreset::Rock,
+                            EqualizerPreset::Classical,
+                            EqualizerPreset::Electronic,
+                            EqualizerPreset::Cinema,
+                        ] {
+                            if ui
+                                .selectable_label(
+                                    self.equalizer_settings.active_preset == preset,
+                                    preset.as_str(),
+                                )
+                                .clicked()
+                            {
+                                self.equalizer_settings.apply_preset(preset);
+                                self.equalizer_settings.is_enabled = true;
+                                self.apply_equalizer_settings();
+                                self.save_media_settings();
+                            }
+                        }
+                    },
+                );
+                if !self.audio_devices.is_empty() {
+                    ui.menu_button("Audio Output Device", |ui| {
+                        for dev in self.audio_devices.clone() {
+                            if ui
+                                .selectable_label(
+                                    self.selected_audio_device == dev.name,
+                                    &dev.description,
+                                )
+                                .clicked()
+                            {
+                                self.selected_audio_device = dev.name.clone();
+                                let _ = self.controller.set_audio_device(&dev.name);
+                                self.save_media_settings();
+                            }
+                        }
+                    });
+                }
             },
         )
         .response
-        .on_hover_text("Audio track (B)");
+        .on_hover_text(
+            self.keybindings
+                .with_label("Audio track", PlayerAction::CycleAudioTrack),
+        );
+    }
+
+    /// Compact video-track switcher/disabler (`Off` useful for audio-only playback or multi-angle streams).
+    pub(crate) fn video_track_menu(&mut self, ui: &mut egui::Ui) {
+        let tracks: Vec<TrackInfo> = self
+            .controller
+            .tracks_by_type(TrackType::Video)
+            .into_iter()
+            .cloned()
+            .collect();
+        let selected = self
+            .controller
+            .selected_track(TrackType::Video)
+            .map(|t| t.id);
+        ui.menu_button(
+            RichText::new("Video")
+                .size(11.0)
+                .strong()
+                .color(if selected.is_some() {
+                    BrandPalette::PRIMARY_TEXT
+                } else {
+                    BrandPalette::MUTED_TEXT
+                }),
+            |ui| {
+                if ui.selectable_label(selected.is_none(), "Off").clicked() {
+                    let _ = self.controller.set_video_track(None);
+                }
+                for track in &tracks {
+                    if ui
+                        .selectable_label(selected == Some(track.id), format_track_label(track))
+                        .clicked()
+                    {
+                        let _ = self.controller.set_video_track(Some(track.id));
+                    }
+                }
+                if tracks.is_empty() {
+                    ui.label(
+                        RichText::new("No video tracks")
+                            .size(11.0)
+                            .color(BrandPalette::MUTED_TEXT),
+                    );
+                }
+            },
+        )
+        .response
+        .on_hover_text("Switch or disable video stream");
     }
 
     /// Compact subtitle selector, including the secondary (bilingual) track.
@@ -2424,6 +3221,19 @@ impl MuvrixApp {
                 }
 
                 ui.separator();
+                let mut p_vis = self.controller.sub_visibility();
+                if ui.checkbox(&mut p_vis, "Primary Visible").changed() {
+                    let _ = self.controller.set_subtitle_visibility(p_vis);
+                }
+                if ui
+                    .checkbox(&mut self.secondary_sub_visible, "Secondary Visible")
+                    .changed()
+                {
+                    let _ = self
+                        .controller
+                        .set_secondary_sub_visibility(self.secondary_sub_visible);
+                }
+                ui.separator();
                 if icons::icon_text_button(
                     ui,
                     Icon::FolderOpen,
@@ -2434,10 +3244,38 @@ impl MuvrixApp {
                 {
                     self.add_subtitle_dialog();
                 }
+                if icons::icon_text_button(
+                    ui,
+                    Icon::Search,
+                    "Search Online Subtitles...",
+                    "Search & download subtitles by movie hash or title",
+                )
+                .clicked()
+                {
+                    if self.online_sub_query.trim().is_empty() {
+                        self.online_sub_query = self
+                            .controller
+                            .media_title()
+                            .or_else(|| {
+                                self.controller.current_file().and_then(|f| {
+                                    std::path::Path::new(f)
+                                        .file_stem()
+                                        .and_then(|s| s.to_str())
+                                        .map(str::to_string)
+                                })
+                            })
+                            .unwrap_or_default();
+                    }
+                    self.online_sub_modal_open = true;
+                    ui.close_menu();
+                }
             },
         )
         .response
-        .on_hover_text("Subtitles (V)");
+        .on_hover_text(
+            self.keybindings
+                .with_label("Subtitles", PlayerAction::CycleSubtitleTrack),
+        );
     }
 
     /// Compact playback-speed selector with presets.
@@ -2606,11 +3444,14 @@ impl MuvrixApp {
                             .strong()
                             .color(BrandPalette::MUTED_TEXT),
                     );
+                    let zoom_out_tip = self
+                        .keybindings
+                        .with_label("Zoom out", PlayerAction::ZoomOut);
                     if icons::icon_button_sized(
                         ui,
                         Icon::ZoomOut,
                         Vec2::new(26.0, 24.0),
-                        "Zoom out (Alt+-)",
+                        &zoom_out_tip,
                     )
                     .clicked()
                     {
@@ -2622,19 +3463,23 @@ impl MuvrixApp {
                             .size(11.0)
                             .color(BrandPalette::PRIMARY_TEXT),
                     );
+                    let zoom_in_tip = self.keybindings.with_label("Zoom in", PlayerAction::ZoomIn);
                     if icons::icon_button_sized(
                         ui,
                         Icon::ZoomIn,
                         Vec2::new(26.0, 24.0),
-                        "Zoom in (Alt++)",
+                        &zoom_in_tip,
                     )
                     .clicked()
                     {
                         self.execute_player_action(PlayerAction::ZoomIn, ctx);
                     }
+                    let reset_zoom_tip = self
+                        .keybindings
+                        .with_label("Reset zoom", PlayerAction::ResetZoom);
                     if ui
                         .small_button("Reset")
-                        .on_hover_text("Reset zoom (Alt+Backspace)")
+                        .on_hover_text(reset_zoom_tip)
                         .clicked()
                     {
                         self.execute_player_action(PlayerAction::ResetZoom, ctx);
@@ -2695,6 +3540,97 @@ impl MuvrixApp {
                 }
 
                 ui.add_space(6.0);
+                // Rotation -----------------------------------------------------
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("Rotate")
+                            .size(10.0)
+                            .strong()
+                            .color(BrandPalette::MUTED_TEXT),
+                    );
+                    for deg in [0, 90, 180, 270] {
+                        let selected = (self.video_settings.rotate % 360) == deg;
+                        if ui.add(chip(selected, &format!("{deg}°"))).clicked() {
+                            self.video_settings.rotate = deg;
+                            self.apply_video_enhancements();
+                            self.save_media_settings();
+                        }
+                    }
+                });
+
+                ui.add_space(4.0);
+                egui::CollapsingHeader::new(RichText::new("Picture & Anime4K").size(11.0).strong())
+                    .default_open(false)
+                    .show(ui, |ui| {
+                        let mut adj_changed = false;
+                        adj_changed |= ui
+                            .add(
+                                egui::Slider::new(&mut self.video_settings.brightness, -100..=100)
+                                    .text("Brightness"),
+                            )
+                            .changed();
+                        adj_changed |= ui
+                            .add(
+                                egui::Slider::new(&mut self.video_settings.contrast, -100..=100)
+                                    .text("Contrast"),
+                            )
+                            .changed();
+                        adj_changed |= ui
+                            .add(
+                                egui::Slider::new(&mut self.video_settings.saturation, -100..=100)
+                                    .text("Saturation"),
+                            )
+                            .changed();
+                        adj_changed |= ui
+                            .add(
+                                egui::Slider::new(&mut self.video_settings.gamma, -100..=100)
+                                    .text("Gamma"),
+                            )
+                            .changed();
+                        adj_changed |= ui
+                            .add(
+                                egui::Slider::new(&mut self.video_settings.sharpen, -2.0..=5.0)
+                                    .text("Sharpen"),
+                            )
+                            .changed();
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Anime4K:").size(10.5));
+                            egui::ComboBox::from_id_salt("hud_anime4k_combo")
+                                .selected_text(self.anime4k_preset.as_str())
+                                .width(155.0)
+                                .show_ui(ui, |ui| {
+                                    for preset in [
+                                        Anime4KPreset::Disabled,
+                                        Anime4KPreset::ModeA,
+                                        Anime4KPreset::ModeB,
+                                        Anime4KPreset::ModeC,
+                                        Anime4KPreset::ModeAA,
+                                        Anime4KPreset::ModeBB,
+                                        Anime4KPreset::ModeCA,
+                                    ] {
+                                        if ui
+                                            .selectable_label(
+                                                self.anime4k_preset == preset,
+                                                preset.as_str(),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.anime4k_preset = preset;
+                                            adj_changed = true;
+                                        }
+                                    }
+                                });
+                        });
+                        if adj_changed {
+                            self.apply_video_enhancements();
+                            self.save_media_settings();
+                        }
+                        if ui.small_button("Reset Picture").clicked() {
+                            self.execute_player_action(PlayerAction::ResetVideoAdjustments, ctx);
+                        }
+                    });
+
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if icons::icon_text_button(
                         ui,
@@ -2718,6 +3654,8 @@ impl MuvrixApp {
                         let _ = self.controller.set_video_zoom(0.0);
                         let _ = self.controller.reset_video_pan();
                         let _ = self.controller.set_scaling_mode(ScalingMode::Fit);
+                        self.video_settings.rotate = 0;
+                        self.apply_video_enhancements();
                         self.push_osd("Video view reset");
                     }
                 });
@@ -2843,6 +3781,31 @@ impl MuvrixApp {
         });
 
         ui.menu_button("Video", |ui| {
+            ui.menu_button("Video track", |ui| {
+                let vtracks: Vec<TrackInfo> = self
+                    .controller
+                    .tracks_by_type(TrackType::Video)
+                    .into_iter()
+                    .cloned()
+                    .collect();
+                let vselected = self
+                    .controller
+                    .selected_track(TrackType::Video)
+                    .map(|t| t.id);
+                if ui.selectable_label(vselected.is_none(), "Off").clicked() {
+                    let _ = self.controller.set_video_track(None);
+                    ui.close_menu();
+                }
+                for track in &vtracks {
+                    if ui
+                        .selectable_label(vselected == Some(track.id), format_track_label(track))
+                        .clicked()
+                    {
+                        let _ = self.controller.set_video_track(Some(track.id));
+                        ui.close_menu();
+                    }
+                }
+            });
             if ui.button("Aspect ratio…").clicked() {
                 self.player_view_menu_open = true;
                 ui.close_menu();
@@ -2854,6 +3817,22 @@ impl MuvrixApp {
                 }
             }
             ui.separator();
+            ui.menu_button("Rotate", |ui| {
+                for deg in [0, 90, 180, 270] {
+                    if ui
+                        .selectable_label(
+                            (self.video_settings.rotate % 360) == deg,
+                            format!("{deg}°"),
+                        )
+                        .clicked()
+                    {
+                        self.video_settings.rotate = deg;
+                        self.apply_video_enhancements();
+                        self.save_media_settings();
+                        ui.close_menu();
+                    }
+                }
+            });
             if ui.button("Zoom in").clicked() {
                 self.execute_player_action(PlayerAction::ZoomIn, ctx);
                 ui.close_menu();
@@ -2887,8 +3866,32 @@ impl MuvrixApp {
             if ui.checkbox(&mut deinterlace, "Deinterlace").changed() {
                 let _ = self.controller.set_deinterlace(deinterlace);
             }
+            let mut borderless = self.borderless_mode;
+            if ui.checkbox(&mut borderless, "Borderless Window").changed() {
+                self.toggle_borderless(ctx);
+                ui.close_menu();
+            }
             if ui.button("Screenshot").clicked() {
                 self.execute_player_action(PlayerAction::Screenshot, ctx);
+                ui.close_menu();
+            }
+            if ui.button("Screenshot (No Subtitles)").clicked() {
+                self.execute_player_action(PlayerAction::ScreenshotWithoutSubtitles, ctx);
+                ui.close_menu();
+            }
+            if ui.button("Screenshot (Window)").clicked() {
+                self.capture_screenshot(ScreenshotMode::Window);
+                ui.close_menu();
+            }
+            if ui
+                .button(if self.recording_output_path.is_some() {
+                    "Stop Stream Recording"
+                } else {
+                    "Record Stream..."
+                })
+                .clicked()
+            {
+                self.toggle_stream_recording();
                 ui.close_menu();
             }
         });
@@ -2914,6 +3917,11 @@ impl MuvrixApp {
             self.execute_player_action(PlayerAction::ToggleFullscreen, ctx);
             ui.close_menu();
         }
+        if ui.button("Disc / Capture / Cast...").clicked() {
+            self.detected_devices = muvrix_core::detect_local_media_devices();
+            self.devices_modal_open = true;
+            ui.close_menu();
+        }
         if ui.button("More controls…").clicked() {
             self.player_more_overflow_open = true;
             ui.close_menu();
@@ -2927,6 +3935,61 @@ impl MuvrixApp {
         if self.osd_manually_hidden {
             return;
         }
+
+        // Transient Center Icon Feedback (Play / Pause / Seek / Mute)
+        if !self.capture.enabled() {
+            if let Some((icon, label, shown_at)) = self.center_feedback.clone() {
+                let elapsed = shown_at.elapsed();
+                let lifetime = std::time::Duration::from_millis(750);
+                if elapsed >= lifetime {
+                    self.center_feedback = None;
+                } else {
+                    let fade = lifetime.saturating_sub(elapsed).as_secs_f32() / 0.30;
+                    let alpha = if ctx.style().animation_time <= 0.0 || self.reduce_motion {
+                        1.0
+                    } else {
+                        fade.clamp(0.0, 1.0)
+                    };
+                    egui::Area::new(egui::Id::new("player_center_feedback"))
+                        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                        .order(egui::Order::Foreground)
+                        .interactable(false)
+                        .show(ctx, |ui| {
+                            egui::Frame::NONE
+                                .fill(BrandPalette::with_alpha(
+                                    BrandPalette::SCRIM,
+                                    (195.0 * alpha) as u8,
+                                ))
+                                .stroke(Stroke::new(
+                                    1.0_f32,
+                                    BrandPalette::BORDER_SLATE.gamma_multiply(alpha),
+                                ))
+                                .corner_radius(28.0)
+                                .inner_margin(egui::Margin::symmetric(20, 14))
+                                .show(ui, |ui| {
+                                    ui.vertical_centered(|ui| {
+                                        icons::icon_label(
+                                            ui,
+                                            icon,
+                                            28.0,
+                                            BrandPalette::ELECTRIC_LIME.gamma_multiply(alpha),
+                                        );
+                                        if !label.is_empty() {
+                                            ui.label(
+                                                RichText::new(label).size(12.5).strong().color(
+                                                    BrandPalette::PRIMARY_TEXT
+                                                        .gamma_multiply(alpha),
+                                                ),
+                                            );
+                                        }
+                                    });
+                                });
+                        });
+                    ctx.request_repaint_after(std::time::Duration::from_millis(60));
+                }
+            }
+        }
+
         let Some((text, shown_at)) = self.osd_notice.clone() else {
             return;
         };
@@ -3405,5 +4468,600 @@ impl MuvrixApp {
             self.push_osd(format!("Subtitle delay: {:+.0} ms", value * 1000.0));
         }
         self.sync_panel_open = open;
+    }
+
+    /// Toggles `libmpv`'s native `stream-record` recording to an MKV/TS output file.
+    pub(crate) fn toggle_stream_recording(&mut self) {
+        if let Some(prev_path) = self.recording_output_path.take() {
+            let _ = self
+                .controller
+                .handle()
+                .set_property_string("stream-record", "");
+            self.push_osd("Stream recording stopped");
+            self.status_message = format!("Recording saved: {prev_path}");
+            return;
+        }
+        if self.controller.current_file().is_none() {
+            self.push_osd("Open a media stream before recording");
+            return;
+        }
+        if let Some(file) = rfd::FileDialog::new()
+            .set_title("Record Stream Output")
+            .set_file_name("muvrix-recording.mkv")
+            .add_filter("Matroska / MPEG-TS", &["mkv", "ts", "mp4"])
+            .save_file()
+        {
+            let path_str = file.to_string_lossy().to_string();
+            match self
+                .controller
+                .handle()
+                .set_property_string("stream-record", &path_str)
+            {
+                Ok(()) => {
+                    self.recording_output_path = Some(path_str.clone());
+                    self.push_osd("Recording started");
+                    self.status_message = format!("Recording to: {path_str}");
+                }
+                Err(e) => {
+                    self.push_osd(format!("Recording failed: {e}"));
+                }
+            }
+        }
+    }
+
+    /// Trims and exports the current A-B loop range via `ffmpeg -c copy` in a background thread.
+    pub(crate) fn export_ab_clip_ffmpeg(&mut self, ctx: &egui::Context, a: f64, b: f64) {
+        let Some(input_file) = self.controller.current_file().map(str::to_string) else {
+            self.push_osd("No active media file");
+            return;
+        };
+        let ext = std::path::Path::new(&input_file)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("mkv");
+        let stem = std::path::Path::new(&input_file)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("clip");
+        let default_name = format!("{stem}_clip_{:.0}-{:.0}.{ext}", a.max(0.0), b.max(a));
+        let Some(out_file) = rfd::FileDialog::new()
+            .set_title("Export A-B Segment Clip")
+            .set_file_name(&default_name)
+            .save_file()
+        else {
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.clip_export_running = true;
+        self.clip_export_rx = Some(rx);
+        let repaint = ctx.clone();
+        let start = a.max(0.0);
+        let end = b.max(start + 0.1);
+        std::thread::spawn(move || {
+            let res = muvrix_player::export_ab_clip(&input_file, &out_file, start, end);
+            let _ = tx.send(res);
+            repaint.request_repaint();
+        });
+    }
+
+    /// Floating Online Subtitle Search & Download dialog (C6).
+    pub(crate) fn render_online_subtitle_modal(&mut self, ctx: &egui::Context) {
+        if !self.online_sub_modal_open {
+            return;
+        }
+        let mut open = self.online_sub_modal_open;
+        let mut trigger_search = false;
+        let mut trigger_download: Option<muvrix_core::OnlineSubtitleResult> = None;
+        let mut api_key_changed = false;
+
+        egui::Window::new("Online Subtitle Search")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(520.0)
+            .frame(
+                egui::Frame::NONE
+                    .fill(BrandPalette::ELEVATED_CARD)
+                    .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
+                    .corner_radius(crate::ui_components::RADIUS_PANEL)
+                    .inner_margin(egui::Margin::same(14)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Title / Release:");
+                    let q_resp = ui.add(
+                        egui::TextEdit::singleline(&mut self.online_sub_query)
+                            .desired_width(240.0)
+                            .hint_text("Movie or episode title..."),
+                    );
+                    ui.label("Lang:");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.online_sub_lang)
+                            .desired_width(48.0)
+                            .hint_text("en"),
+                    );
+                    if ui
+                        .add_enabled(!self.online_sub_searching, egui::Button::new("Search"))
+                        .clicked()
+                        || (q_resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+                    {
+                        trigger_search = true;
+                    }
+                });
+
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("OpenSubtitles API Key (optional):")
+                            .size(11.0)
+                            .color(BrandPalette::SECONDARY_TEXT),
+                    );
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.opensubtitles_api_key)
+                                .password(true)
+                                .desired_width(210.0)
+                                .hint_text("Uses public search if empty"),
+                        )
+                        .changed()
+                    {
+                        api_key_changed = true;
+                    }
+                });
+
+                if self.online_sub_searching {
+                    ui.label(
+                        RichText::new("Searching subtitle providers...")
+                            .size(11.5)
+                            .color(BrandPalette::GOLD),
+                    );
+                } else if self.online_sub_downloading {
+                    ui.label(
+                        RichText::new("Downloading and attaching subtitle...")
+                            .size(11.5)
+                            .color(BrandPalette::GOLD),
+                    );
+                } else if let Some(ref msg) = self.online_sub_status {
+                    ui.label(
+                        RichText::new(msg)
+                            .size(11.5)
+                            .color(BrandPalette::SECONDARY_TEXT),
+                    );
+                }
+
+                ui.separator();
+                egui::ScrollArea::vertical()
+                    .max_height(240.0)
+                    .show(ui, |ui| {
+                        if self.online_sub_results.is_empty() {
+                            ui.label(
+                                RichText::new(
+                                    "Enter a title or open a local video and click Search.",
+                                )
+                                .size(11.5)
+                                .color(BrandPalette::MUTED_TEXT),
+                            );
+                        } else {
+                            for item in &self.online_sub_results {
+                                ui.horizontal(|ui| {
+                                    if item.hash_matched {
+                                        ui.label(
+                                            RichText::new("[HASH MATCH]")
+                                                .size(10.0)
+                                                .strong()
+                                                .color(BrandPalette::ELECTRIC_LIME),
+                                        );
+                                    }
+                                    ui.label(
+                                        RichText::new(format!("[{}]", item.language))
+                                            .monospace()
+                                            .size(11.0)
+                                            .color(BrandPalette::INFO_BLUE),
+                                    );
+                                    ui.add(
+                                        egui::Label::new(RichText::new(&item.file_name).size(11.5))
+                                            .truncate(),
+                                    );
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui
+                                                .add_enabled(
+                                                    !self.online_sub_downloading,
+                                                    egui::Button::new("Download & Load").small(),
+                                                )
+                                                .clicked()
+                                            {
+                                                trigger_download = Some(item.clone());
+                                            }
+                                            ui.label(
+                                                RichText::new(format!("{} dl", item.downloads))
+                                                    .size(10.0)
+                                                    .color(BrandPalette::MUTED_TEXT),
+                                            );
+                                        },
+                                    );
+                                });
+                            }
+                        }
+                    });
+            });
+
+        self.online_sub_modal_open = open;
+        if api_key_changed {
+            self.schedule_media_settings_save();
+        }
+        if trigger_search && !self.online_sub_searching {
+            let query = self.online_sub_query.clone();
+            let lang = self.online_sub_lang.clone();
+            let api_key = self.opensubtitles_api_key.clone();
+            let cur_file = self.controller.current_file().map(std::path::PathBuf::from);
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.online_sub_searching = true;
+            self.online_sub_search_rx = Some(rx);
+            let repaint = ctx.clone();
+            std::thread::spawn(move || {
+                let movie_hash = cur_file
+                    .as_deref()
+                    .filter(|p| p.is_file())
+                    .and_then(|p| muvrix_core::compute_opensubtitles_hash(p).ok())
+                    .map(|(h, _)| h);
+                let res = muvrix_core::search_subtitles(
+                    &query,
+                    movie_hash.as_deref(),
+                    &lang,
+                    Some(&api_key),
+                );
+                let _ = tx.send(res);
+                repaint.request_repaint();
+            });
+        }
+        if let Some(item) = trigger_download {
+            let api_key = self.opensubtitles_api_key.clone();
+            let dest_path = if let Some(cur) = self.controller.current_file() {
+                let cur_p = std::path::Path::new(cur);
+                if let Some(parent) = cur_p.parent().filter(|p| !p.as_os_str().is_empty()) {
+                    let stem = cur_p.file_stem().and_then(|s| s.to_str()).unwrap_or("sub");
+                    parent.join(format!("{stem}.{}.srt", item.language))
+                } else {
+                    std::env::temp_dir().join(&item.file_name)
+                }
+            } else {
+                std::env::temp_dir().join(&item.file_name)
+            };
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.online_sub_downloading = true;
+            self.online_sub_dl_rx = Some(rx);
+            let repaint = ctx.clone();
+            std::thread::spawn(move || {
+                let res = muvrix_core::download_subtitle(&item, Some(&api_key), &dest_path);
+                let _ = tx.send(res);
+                repaint.request_repaint();
+            });
+        }
+    }
+
+    /// Floating Optical Disc, Capture Device & DLNA Casting modal (C9).
+    pub(crate) fn render_devices_and_cast_modal(&mut self, ctx: &egui::Context) {
+        if !self.devices_modal_open {
+            return;
+        }
+        let mut open = self.devices_modal_open;
+        let mut launch_uri: Option<String> = None;
+        let mut refresh_devices = false;
+        let mut scan_dlna = false;
+        let mut cast_target: Option<muvrix_core::CastRenderer> = None;
+
+        egui::Window::new("Optical Discs, Capture Devices & Network Casting")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(520.0)
+            .frame(
+                egui::Frame::NONE
+                    .fill(BrandPalette::ELEVATED_CARD)
+                    .stroke(Stroke::new(1.0_f32, BrandPalette::BORDER_SLATE))
+                    .corner_radius(crate::ui_components::RADIUS_PANEL)
+                    .inner_margin(egui::Margin::same(14)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("Detected Optical Drives & Capture Devices")
+                            .strong()
+                            .color(BrandPalette::ELECTRIC_LIME),
+                    );
+                    if ui.small_button("Refresh").clicked() {
+                        refresh_devices = true;
+                    }
+                });
+                if self.detected_devices.is_empty() {
+                    ui.label(
+                        RichText::new(
+                            "No optical drives or capture devices detected automatically. Enter a device URI below.",
+                        )
+                        .size(11.0)
+                        .color(BrandPalette::MUTED_TEXT),
+                    );
+                } else {
+                    for dev in &self.detected_devices {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&dev.label).size(11.5));
+                            if ui.small_button("Open").clicked() {
+                                launch_uri = Some(dev.uri.clone());
+                            }
+                        });
+                    }
+                }
+
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label("Device / Disc URI:");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.custom_device_uri)
+                            .desired_width(220.0)
+                            .hint_text("dvd://, bd://, av://v4l2:/dev/video0"),
+                    );
+                    if ui.button("Open URI").clicked() {
+                        let u = self.custom_device_uri.trim().to_string();
+                        if !u.is_empty() {
+                            launch_uri = Some(u);
+                        }
+                    }
+                });
+
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("LAN Cast Targets (DLNA & Chromecast)")
+                            .strong()
+                            .color(BrandPalette::ACCENT_BLUE),
+                    );
+                    if ui
+                        .add_enabled(
+                            !self.dlna_discovering,
+                            egui::Button::new("Scan LAN").small(),
+                        )
+                        .clicked()
+                    {
+                        scan_dlna = true;
+                    }
+                    if self.cast_http_server.is_some()
+                        && ui.small_button("Stop Local Cast Server").clicked()
+                    {
+                        self.cast_http_server = None;
+                        self.dlna_status = Some("Local media cast server stopped.".to_string());
+                    }
+                });
+
+                if self.dlna_cast_url_input.trim().is_empty() {
+                    if let Some(cur) = self.controller.current_file() {
+                        if cur.starts_with("http://") || cur.starts_with("https://") {
+                            self.dlna_cast_url_input = cur.to_string();
+                        }
+                    }
+                }
+
+                let local_active_file = self
+                    .controller
+                    .current_file()
+                    .filter(|cur| !cur.contains("://") && std::path::Path::new(cur).is_file())
+                    .map(str::to_string);
+
+                if let Some(ref local_path) = local_active_file {
+                    ui.label(
+                        RichText::new(format!(
+                            "Local file ready to stream over LAN HTTP: {}",
+                            std::path::Path::new(local_path)
+                                .file_name()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or(local_path)
+                        ))
+                        .size(11.0)
+                        .color(BrandPalette::ELECTRIC_LIME),
+                    );
+                }
+
+                ui.horizontal(|ui| {
+                    ui.label("Stream URL (optional override):");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.dlna_cast_url_input)
+                            .desired_width(270.0)
+                            .hint_text("Leave empty to cast active local file"),
+                    );
+                });
+
+                if let Some(ref msg) = self.dlna_status {
+                    ui.label(
+                        RichText::new(msg)
+                            .size(11.0)
+                            .color(BrandPalette::SECONDARY_TEXT),
+                    );
+                }
+
+                for r in &self.dlna_renderers {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format!("[{}]", r.protocol.label()))
+                                .monospace()
+                                .size(10.5)
+                                .color(BrandPalette::GOLD),
+                        );
+                        ui.label(RichText::new(&r.friendly_name).strong().size(11.5));
+                        let can_cast =
+                            !self.dlna_cast_url_input.trim().is_empty() || local_active_file.is_some();
+                        if ui
+                            .add_enabled(can_cast, egui::Button::new("Cast").small())
+                            .clicked()
+                        {
+                            cast_target = Some(r.clone());
+                        }
+                    });
+                }
+            });
+
+        self.devices_modal_open = open;
+        if refresh_devices {
+            self.detected_devices = muvrix_core::detect_local_media_devices();
+        }
+        if let Some(uri) = launch_uri {
+            self.load_file(&uri);
+            self.devices_modal_open = false;
+        }
+        if scan_dlna && !self.dlna_discovering {
+            let (tx, rx) = std::sync::mpsc::channel();
+            self.dlna_discovering = true;
+            self.dlna_status = Some("Scanning LAN via SSDP & mDNS...".to_string());
+            self.dlna_discover_rx = Some(rx);
+            let repaint = ctx.clone();
+            std::thread::spawn(move || {
+                let res = muvrix_core::discover_cast_renderers(1200);
+                let _ = tx.send(res);
+                repaint.request_repaint();
+            });
+        }
+        if let Some(renderer) = cast_target {
+            let override_url = self.dlna_cast_url_input.trim().to_string();
+            let resolved_url = if !override_url.is_empty() {
+                Ok(override_url)
+            } else if let Some(cur) = self
+                .controller
+                .current_file()
+                .filter(|p| !p.contains("://") && std::path::Path::new(p).is_file())
+            {
+                let peer_hint = if renderer.protocol == muvrix_core::CastProtocol::Chromecast {
+                    format!(
+                        "http://{}:{}",
+                        renderer.cast_host.as_deref().unwrap_or("127.0.0.1"),
+                        renderer.cast_port.max(80)
+                    )
+                } else {
+                    renderer.location.clone()
+                };
+                match muvrix_core::LocalMediaCastServer::start(
+                    std::path::PathBuf::from(cur),
+                    &peer_hint,
+                ) {
+                    Ok((server, stream_url)) => {
+                        self.cast_http_server = Some(server);
+                        Ok(stream_url)
+                    }
+                    Err(e) => Err(e),
+                }
+            } else {
+                Err("No HTTP stream URL or active local file to cast.".to_string())
+            };
+
+            match resolved_url {
+                Ok(url) => {
+                    let title = self
+                        .controller
+                        .media_title()
+                        .unwrap_or_else(|| "Muvrix Stream".to_string());
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    self.dlna_status = Some(format!(
+                        "Casting ({}) to {}...",
+                        renderer.protocol.label(),
+                        renderer.friendly_name
+                    ));
+                    self.dlna_cast_rx = Some(rx);
+                    let repaint = ctx.clone();
+                    std::thread::spawn(move || {
+                        let name = renderer.friendly_name.clone();
+                        let res = muvrix_core::cast_url_to_renderer(&renderer, &url, &title)
+                            .map(|()| name);
+                        let _ = tx.send(res);
+                        repaint.request_repaint();
+                    });
+                }
+                Err(e) => {
+                    self.dlna_status = Some(format!("Cast failed: {e}"));
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum TrackpadGestureOutput {
+    SwipeNext,
+    SwipePrev,
+    ScrollSteps { step_x: f32, step_y: f32 },
+}
+
+fn classify_trackpad_point_delta(
+    accum_x: &mut f32,
+    accum_y: &mut f32,
+    point_dx: f32,
+    point_dy: f32,
+    swipe_track_enabled: bool,
+    swipe_cooldown_ready: bool,
+) -> TrackpadGestureOutput {
+    const TRACKPAD_STEP_PTS: f32 = 28.0;
+    const TRACKPAD_SWIPE_IMPULSE_PTS: f32 = 65.0;
+
+    if swipe_track_enabled
+        && swipe_cooldown_ready
+        && point_dx.abs() >= TRACKPAD_SWIPE_IMPULSE_PTS
+        && point_dx.abs() > point_dy.abs() * 1.5
+    {
+        *accum_x = 0.0;
+        return if point_dx > 0.0 {
+            TrackpadGestureOutput::SwipeNext
+        } else {
+            TrackpadGestureOutput::SwipePrev
+        };
+    }
+
+    *accum_x += point_dx;
+    *accum_y += point_dy;
+    let mut step_x = 0.0_f32;
+    let mut step_y = 0.0_f32;
+    if accum_y.abs() >= TRACKPAD_STEP_PTS {
+        step_y = accum_y.signum();
+        *accum_y %= TRACKPAD_STEP_PTS;
+    }
+    if accum_x.abs() >= TRACKPAD_STEP_PTS {
+        step_x = accum_x.signum();
+        *accum_x %= TRACKPAD_STEP_PTS;
+    }
+    TrackpadGestureOutput::ScrollSteps { step_x, step_y }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trackpad_point_accumulator_batches_small_deltas_and_detects_fast_swipes() {
+        let mut ax = 0.0;
+        let mut ay = 0.0;
+
+        // Small deltas accumulate without firing prematurely
+        assert_eq!(
+            classify_trackpad_point_delta(&mut ax, &mut ay, 10.0, -12.0, true, true),
+            TrackpadGestureOutput::ScrollSteps {
+                step_x: 0.0,
+                step_y: 0.0,
+            }
+        );
+        // Crossing 28pt emits one vertical step and preserves remainder
+        assert_eq!(
+            classify_trackpad_point_delta(&mut ax, &mut ay, 5.0, -20.0, true, true),
+            TrackpadGestureOutput::ScrollSteps {
+                step_x: 0.0,
+                step_y: -1.0,
+            }
+        );
+        // Fast horizontal flick triggers SwipeNext when cooldown ready
+        assert_eq!(
+            classify_trackpad_point_delta(&mut ax, &mut ay, 72.0, 2.0, true, true),
+            TrackpadGestureOutput::SwipeNext
+        );
+        // Same flick during cooldown does not re-trigger track switch
+        assert!(matches!(
+            classify_trackpad_point_delta(&mut ax, &mut ay, -72.0, 0.0, true, false),
+            TrackpadGestureOutput::ScrollSteps { .. }
+        ));
     }
 }

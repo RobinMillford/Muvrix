@@ -21,8 +21,10 @@ impl MuvrixApp {
                     );
                     ui.label(
                         RichText::new(format!(
-                            "Version: {} (Linux Wayland Beta)",
-                            env!("CARGO_PKG_VERSION")
+                            "Version: {} ({} / {})",
+                            env!("CARGO_PKG_VERSION"),
+                            std::env::consts::OS,
+                            std::env::consts::ARCH,
                         ))
                         .size(12.5)
                         .color(BrandPalette::MUTED_TEXT),
@@ -76,7 +78,7 @@ impl MuvrixApp {
                     ui.label("Video Processing:");
                     ui.label(
                         RichText::new(if self.media_capabilities.libplacebo_available {
-                            "libplacebo 7.387.0 Active"
+                            "libplacebo GPU Shaders Active"
                         } else {
                             "libplacebo Unavailable"
                         })
@@ -92,13 +94,16 @@ impl MuvrixApp {
                     ui.end_row();
 
                     ui.label("Platform OS:");
+                    let session = std::env::var("XDG_SESSION_TYPE")
+                        .ok()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or_else(|| std::env::consts::FAMILY.to_string());
                     ui.label(
                         RichText::new(format!(
                             "{} {} ({})",
                             std::env::consts::OS,
                             std::env::consts::ARCH,
-                            std::env::var("XDG_SESSION_TYPE")
-                                .unwrap_or_else(|_| "Linux".to_string())
+                            session
                         ))
                         .monospace()
                         .color(BrandPalette::IVORY_TEXT),
@@ -356,21 +361,18 @@ impl MuvrixApp {
             ui.horizontal(|ui| {
                 ui.label("Source Code:");
                 ui.hyperlink_to(
-                    "github.com/itsyamin/muvrix-desktop",
-                    "https://github.com/itsyamin/muvrix-desktop",
+                    "github.com/RobinMillford/Muvrix",
+                    "https://github.com/RobinMillford/Muvrix",
                 );
             });
             ui.horizontal(|ui| {
                 ui.label("License:");
-                ui.label(
-                    RichText::new("Dual-licensed under MIT and Apache-2.0")
-                        .color(BrandPalette::IVORY_TEXT),
-                );
+                ui.label(RichText::new("LGPL-2.1-or-later").color(BrandPalette::IVORY_TEXT));
             });
             ui.horizontal(|ui| {
                 ui.label("Copyright:");
                 ui.label(
-                    RichText::new("© 2026 Muvrix Project Contributors")
+                    RichText::new("© 2026 RobinMillford (Yamin Hossain)")
                         .color(BrandPalette::SECONDARY_TEXT),
                 );
             });
@@ -382,19 +384,29 @@ impl MuvrixApp {
         ui.group(|ui| {
             ui.set_width(ui.available_width());
             ui.label(
-                RichText::new("Updates & Release Channel")
+                RichText::new("Releases & Distribution Channel")
                     .strong()
                     .size(14.0)
                     .color(BrandPalette::ELECTRIC_LIME),
             );
             ui.horizontal(|ui| {
-                ui.label("Current Channel: Linux Wayland Beta (v0.1.0-beta.1)");
-                if ui.button("Check for Updates Now").clicked() {
-                    self.advanced_status = Some(
-                        "You are currently running the latest verified Beta release.".to_string(),
-                    );
-                }
+                ui.label(format!(
+                    "Installed: v{} ({})",
+                    env!("CARGO_PKG_VERSION"),
+                    self.packaging_info.detected_format.display_name(),
+                ));
+                ui.hyperlink_to(
+                    "View GitHub Releases",
+                    "https://github.com/RobinMillford/Muvrix/releases",
+                );
             });
+            if let Some(ref status) = self.advanced_status {
+                ui.label(
+                    RichText::new(status)
+                        .size(11.5)
+                        .color(BrandPalette::SECONDARY_TEXT),
+                );
+            }
         });
     }
 }

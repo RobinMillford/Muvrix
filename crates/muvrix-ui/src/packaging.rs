@@ -324,6 +324,7 @@ fn pipewire_socket_path() -> Option<PathBuf> {
 /// A successful portal property query is real evidence that the portal service
 /// is present and answering on this bus, rather than an inference from the
 /// presence of an environment variable.
+#[cfg(target_os = "linux")]
 fn probe_session_bus_and_portal() -> (SocketState, PortalProbe) {
     let connection = zbus::blocking::connection::Builder::session().and_then(|builder| {
         builder
@@ -347,6 +348,11 @@ fn probe_session_bus_and_portal() -> (SocketState, PortalProbe) {
         Ok(_) => (SocketState::Connectable, PortalProbe::Responded),
         Err(_) => (SocketState::Connectable, PortalProbe::NoPortal),
     }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn probe_session_bus_and_portal() -> (SocketState, PortalProbe) {
+    (SocketState::Absent, PortalProbe::NoBus)
 }
 
 impl HostEvidence {

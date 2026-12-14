@@ -6,7 +6,26 @@ use crate::branding::BrandPalette;
 use crate::theme::CustomTheme;
 use crate::ui_components;
 
+fn theme_mode_label(mode: ThemeMode) -> &'static str {
+    match mode {
+        ThemeMode::Obsidian => "Obsidian (Signature Brand)",
+        ThemeMode::Dark => "Dark",
+        ThemeMode::Light => "Light",
+        ThemeMode::Amoled => "AMOLED (pure black)",
+        ThemeMode::Custom => "Custom Theme",
+    }
+}
+
 impl MuvrixApp {
+    fn activate_custom_theme(&mut self, ctx: &egui::Context, status: impl Into<String>) {
+        self.theme_mode = ThemeMode::Custom;
+        self.custom_theme_json = self.custom_theme.to_json().unwrap_or_default();
+        self.custom_theme.apply_to_context(ctx);
+        let _ = self.custom_theme.save_to_disk();
+        self.save_media_settings();
+        self.theme_status_msg = Some((status.into(), false));
+    }
+
     pub(crate) fn render_settings_appearance(&mut self, ui: &mut egui::Ui) {
         ui.group(|ui| {
             ui.label(
@@ -24,25 +43,16 @@ impl MuvrixApp {
             ui.horizontal(|ui| {
                 ui.label("Theme:");
                 egui::ComboBox::from_id_salt("theme_mode_combo")
-                    .selected_text(match self.theme_mode {
-                        ThemeMode::Obsidian => "Obsidian (Signature Brand)",
-                        ThemeMode::Dark => "Dark",
-                        ThemeMode::Light => "Light",
-                        ThemeMode::Amoled => "AMOLED (pure black)",
-                    })
+                    .selected_text(theme_mode_label(self.theme_mode))
                     .show_ui(ui, |ui| {
                         for mode in [
                             ThemeMode::Obsidian,
                             ThemeMode::Dark,
                             ThemeMode::Light,
                             ThemeMode::Amoled,
+                            ThemeMode::Custom,
                         ] {
-                            let label = match mode {
-                                ThemeMode::Obsidian => "Obsidian (Signature Brand)",
-                                ThemeMode::Dark => "Dark",
-                                ThemeMode::Light => "Light",
-                                ThemeMode::Amoled => "AMOLED (pure black)",
-                            };
+                            let label = theme_mode_label(mode);
                             if ui
                                 .selectable_label(self.theme_mode == mode, label)
                                 .clicked()
@@ -113,8 +123,90 @@ impl MuvrixApp {
                 .on_hover_text("Disable HUD/OSD easing and transitions; make them instant.")
                 .changed()
             {
-                // `update()` applies `Style::animation_time`; nothing to persist yet.
+                self.save_media_settings();
             }
+
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("OSD Controls Auto-Hide:")
+                        .size(12.5)
+                        .color(BrandPalette::PRIMARY_TEXT),
+                );
+                let cur_ms = self.osd_autohide_delay.as_millis() as u64;
+                let cur_label = match cur_ms {
+                    0 => "Never Auto-Hide",
+                    1500 => "1.5 seconds",
+                    3000 => "3 seconds (Default)",
+                    5000 => "5 seconds",
+                    10000 => "10 seconds",
+                    _ => "Custom",
+                };
+                egui::ComboBox::from_id_salt("osd_autohide_delay_combo")
+                    .selected_text(cur_label)
+                    .show_ui(ui, |ui| {
+                        for (ms, label) in [
+                            (1500_u64, "1.5 seconds"),
+                            (3000_u64, "3 seconds (Default)"),
+                            (5000_u64, "5 seconds"),
+                            (10000_u64, "10 seconds"),
+                            (0_u64, "Never Auto-Hide"),
+                        ] {
+                            if ui.selectable_label(cur_ms == ms, label).clicked() {
+                                self.osd_autohide_delay = std::time::Duration::from_millis(ms);
+                                self.save_media_settings();
+                            }
+                        }
+                    });
+            });
+
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                let mut borderless = self.borderless_mode;
+                if ui
+                    .checkbox(
+                        &mut borderless,
+                        RichText::new("Borderless Window Mode")
+                            .size(12.5)
+                            .color(BrandPalette::PRIMARY_TEXT),
+                    )
+                    .on_hover_text("Hide OS window title bar outside mini-player mode.")
+                    .changed()
+                {
+                    self.toggle_borderless(ui.ctx());
+                }
+
+                ui.add_space(12.0);
+                if ui
+                    .checkbox(
+                        &mut self.system_tray_enabled,
+                        RichText::new("Desktop System Tray Icon")
+                            .size(12.5)
+                            .color(BrandPalette::PRIMARY_TEXT),
+                    )
+                    .on_hover_text(
+                        "Publish a system tray / menu bar icon with playback controls (StatusNotifierItem on Linux, Notification Area on Windows, NSStatusBar on macOS).",
+                    )
+                    .changed()
+                {
+                    self.sync_system_tray_enabled();
+                }
+                let tray_badge = match self.system_tray.as_ref() {
+                    Some(tray) if tray.is_registered() => {
+                        format!("Tray: Active ({})", crate::tray::SystemTray::backend_label())
+                    }
+                    Some(_) => format!(
+                        "Tray: Initializing ({})",
+                        crate::tray::SystemTray::backend_label()
+                    ),
+                    None => "Tray: Disabled".to_string(),
+                };
+                ui.label(
+                    RichText::new(tray_badge)
+                        .size(11.0)
+                        .color(BrandPalette::SECONDARY_TEXT),
+                );
+            });
         });
 
         ui.add_space(8.0);
@@ -143,32 +235,19 @@ impl MuvrixApp {
                 ui.label(RichText::new("Theme Presets:").strong());
                 if ui.button("Obsidian Lime (Signature)").clicked() {
                     self.custom_theme = CustomTheme::obsidian_lime();
-                    self.custom_theme_json = self.custom_theme.to_json().unwrap_or_default();
-                    self.custom_theme.apply_to_context(ui.ctx());
-                    let _ = self.custom_theme.save_to_disk();
-                    self.theme_status_msg = Some(("Loaded Obsidian Lime preset".to_string(), false));
+                    self.activate_custom_theme(ui.ctx(), "Loaded Obsidian Lime preset");
                 }
                 if ui.button("Cyberpunk Neon").clicked() {
                     self.custom_theme = CustomTheme::cyberpunk_neon();
-                    self.custom_theme_json = self.custom_theme.to_json().unwrap_or_default();
-                    self.custom_theme.apply_to_context(ui.ctx());
-                    let _ = self.custom_theme.save_to_disk();
-                    self.theme_status_msg = Some(("Loaded Cyberpunk Neon preset".to_string(), false));
+                    self.activate_custom_theme(ui.ctx(), "Loaded Cyberpunk Neon preset");
                 }
                 if ui.button("Nordic Frost").clicked() {
                     self.custom_theme = CustomTheme::nordic_frost();
-                    self.custom_theme_json = self.custom_theme.to_json().unwrap_or_default();
-                    self.custom_theme.apply_to_context(ui.ctx());
-                    let _ = self.custom_theme.save_to_disk();
-                    self.theme_status_msg = Some(("Loaded Nordic Frost preset".to_string(), false));
+                    self.activate_custom_theme(ui.ctx(), "Loaded Nordic Frost preset");
                 }
                 if ui.button("Solarized Midnight").clicked() {
                     self.custom_theme = CustomTheme::solarized_midnight();
-                    self.custom_theme_json = self.custom_theme.to_json().unwrap_or_default();
-                    self.custom_theme.apply_to_context(ui.ctx());
-                    let _ = self.custom_theme.save_to_disk();
-                    self.theme_status_msg =
-                        Some(("Loaded Solarized Midnight preset".to_string(), false));
+                    self.activate_custom_theme(ui.ctx(), "Loaded Solarized Midnight preset");
                 }
             });
 
@@ -316,10 +395,10 @@ impl MuvrixApp {
             // Action Buttons
             ui.horizontal(|ui| {
                 if ui_components::primary_button(ui, "Apply theme to UI visuals", None).clicked() {
-                    self.custom_theme.apply_to_context(ui.ctx());
-                    self.custom_theme_json = self.custom_theme.to_json().unwrap_or_default();
-                    let _ = self.custom_theme.save_to_disk();
-                    self.theme_status_msg = Some(("Theme applied to runtime UI Visuals and saved".to_string(), false));
+                    self.activate_custom_theme(
+                        ui.ctx(),
+                        "Theme applied to runtime UI Visuals and saved",
+                    );
                 }
 
                 if ui.button("Export JSON to clipboard").clicked() {
@@ -360,10 +439,10 @@ impl MuvrixApp {
                         match CustomTheme::from_json(&self.custom_theme_json) {
                             Ok(theme) => {
                                 self.custom_theme = theme;
-                                self.custom_theme.apply_to_context(ui.ctx());
-                                let _ = self.custom_theme.save_to_disk();
-                                self.theme_status_msg =
-                                    Some(("Successfully imported, applied, and saved JSON theme".to_string(), false));
+                                self.activate_custom_theme(
+                                    ui.ctx(),
+                                    "Successfully imported, applied, and saved JSON theme",
+                                );
                             }
                             Err(e) => {
                                 self.theme_status_msg =

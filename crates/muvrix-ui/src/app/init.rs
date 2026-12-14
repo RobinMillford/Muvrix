@@ -98,6 +98,13 @@ impl MuvrixApp {
         log::info!("libmpv runtime: client API {api}");
 
         // 3. Initialize libmpv handle with required options
+        let initial_audio_devices = vec![AudioDeviceInfo {
+            name: "auto".to_string(),
+            description: "Auto-select device".to_string(),
+        }];
+        let mut persisted = muvrix_player::PersistedMediaSettings::load(None);
+        persisted.validate_and_fallback(&initial_audio_devices);
+
         let mpv = Arc::new(MpvHandle::new()?);
         let stream_bridge = Arc::new(MpvStreamBridge::new());
         let _ = stream_bridge.attach_to_handle(&mpv);
@@ -105,7 +112,10 @@ impl MuvrixApp {
         // path; without it the engine cannot create an interop context and
         // silently degrades to copy-back or software decoding.
         let native_display_kind = native_display.map(|d| d.kind());
-        let decode_policy = DecodePolicy::for_current(native_display.is_some());
+        let decode_policy = DecodePolicy::for_current_with_preference(
+            native_display.is_some(),
+            Some(&persisted.hwdec_mode),
+        );
         let pacing = crate::render_engine::PacingMode::from_env();
 
         log::info!(
@@ -313,20 +323,8 @@ impl MuvrixApp {
 
         let db_path = if let Ok(custom) = std::env::var("MUVRIX_DATABASE_PATH") {
             std::path::PathBuf::from(custom)
-        } else if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-            std::path::PathBuf::from(xdg)
-                .join("muvrix")
-                .join("muvrix_library.db")
-        } else if let Ok(home) = std::env::var("HOME") {
-            std::path::PathBuf::from(home)
-                .join(".local")
-                .join("share")
-                .join("muvrix")
-                .join("muvrix_library.db")
         } else {
-            std::env::temp_dir()
-                .join("muvrix")
-                .join("muvrix_library.db")
+            crate::crash::data_dir().join("muvrix_library.db")
         };
         let db = DatabaseManager::open(&db_path).unwrap_or_else(|_| {
             DatabaseManager::open_in_memory().expect("In-memory database initialization failed")
@@ -347,13 +345,6 @@ impl MuvrixApp {
         let show_playlist_drawer = std::env::var("MUVRIX_OPEN_DRAWER")
             .map(|v| v == "1")
             .unwrap_or(false);
-
-        let initial_audio_devices = vec![AudioDeviceInfo {
-            name: "auto".to_string(),
-            description: "Auto-select device".to_string(),
-        }];
-        let mut persisted = muvrix_player::PersistedMediaSettings::load(None);
-        persisted.validate_and_fallback(&initial_audio_devices);
 
         let mut app = Self {
             controller,
@@ -393,11 +384,14 @@ impl MuvrixApp {
             update_callbacks,
             wake_bridge,
             viewport_flags: (None, None, None),
+            was_minimized: false,
+            paused_by_minimize: false,
             viewport_inner_size: None,
             current_view,
             media_browser: MediaBrowser::default(),
             history_store: HistoryStore::load(None),
             show_playlist_drawer,
+            secondary_sub_visible: true,
             pending_resume_prompt: None,
             is_pip: false,
             last_history_save: Instant::now(),
@@ -413,6 +407,7 @@ impl MuvrixApp {
             audio_pitch_correction: persisted.audio_pitch_correction,
             preferred_audio_languages: persisted.preferred_audio_languages.clone(),
             default_audio_delay_ms: persisted.default_audio_delay_ms,
+            gapless_audio_mode: persisted.gapless_audio_mode.clone(),
             background_audio: persisted.background_audio,
             verbose_logging: persisted.verbose_logging,
             advanced_status: None,
@@ -420,7 +415,8 @@ impl MuvrixApp {
             osd_manually_hidden: false,
             last_mouse_activity: Instant::now(),
             last_mouse_pos: None,
-            osd_autohide_delay: Duration::from_secs(3),
+            osd_autohide_delay: Duration::from_millis(persisted.osd_autohide_ms),
+            pending_settings_save: None,
             sleep_timer: SleepTimer::Off,
             sleep_deadline: None,
             settings_search: String::new(),
@@ -436,6 +432,54 @@ impl MuvrixApp {
             playlist_drag_target_idx: None,
             playlist_use_smart_shuffle: true,
             media_session: MediaSession::start(),
+            system_tray: if persisted.system_tray_enabled {
+                crate::tray::SystemTray::start()
+            } else {
+                None
+            },
+            system_tray_enabled: persisted.system_tray_enabled,
+            borderless_mode: persisted.borderless_window,
+            mouse_bindings: persisted.mouse_bindings.clone(),
+            trackpad_accum_x: 0.0,
+            trackpad_accum_y: 0.0,
+            trackpad_last_scroll_at: None,
+            trackpad_last_swipe_at: None,
+            ytdl_enabled: persisted.ytdl_enabled,
+            ytdl_format: persisted.ytdl_format.clone(),
+            ytdl_cookies_browser: persisted.ytdl_cookies_browser.clone(),
+            ytdl_custom_path: persisted.ytdl_custom_path.clone(),
+            ytdl_probe_status: None,
+            ytdl_installing: false,
+            ytdl_install_rx: None,
+            ytdl_quick_url_input: String::new(),
+            audio_spdif: persisted.audio_spdif.clone(),
+            audio_exclusive: persisted.audio_exclusive,
+            replaygain_mode: persisted.replaygain_mode,
+            replaygain_preamp_db: persisted.replaygain_preamp_db,
+            replaygain_clip: persisted.replaygain_clip,
+            opensubtitles_api_key: persisted.opensubtitles_api_key.clone(),
+            online_sub_modal_open: false,
+            online_sub_query: String::new(),
+            online_sub_lang: "en".to_string(),
+            online_sub_searching: false,
+            online_sub_downloading: false,
+            online_sub_status: None,
+            online_sub_results: Vec::new(),
+            online_sub_search_rx: None,
+            online_sub_dl_rx: None,
+            recording_output_path: None,
+            clip_export_running: false,
+            clip_export_rx: None,
+            devices_modal_open: false,
+            detected_devices: Vec::new(),
+            custom_device_uri: "dvd://".to_string(),
+            dlna_renderers: Vec::new(),
+            dlna_discovering: false,
+            dlna_cast_url_input: String::new(),
+            dlna_status: None,
+            dlna_discover_rx: None,
+            dlna_cast_rx: None,
+            cast_http_server: None,
             sleep_inhibitor: SleepInhibitor::new(),
             sleep_inhibited: false,
             crash_notice: crate::crash::pending_report(),
@@ -459,6 +503,7 @@ impl MuvrixApp {
             active_scan_cancel: None,
             active_scan_rx: None,
             scan_progress: None,
+            pending_scan_roots: Vec::new(),
             active_enrichment_cancel: None,
             active_enrichment_rx: None,
             enrichment_progress: None,
@@ -486,6 +531,8 @@ impl MuvrixApp {
                 persisted.anime4k_preset
             },
             anime4k_quality: persisted.anime4k_quality,
+            hwdec_mode: persisted.hwdec_mode.clone(),
+            deinterlace: persisted.deinterlace,
             custom_shader_path_input: String::new(),
             custom_shader_error: None,
             tone_mapping_hover_nits: None,
@@ -498,7 +545,12 @@ impl MuvrixApp {
                         ..Default::default()
                     }
                 } else {
-                    persisted.equalizer
+                    let mut restored = persisted.equalizer;
+                    if persisted.volume_boost_cap >= 100 {
+                        restored.volume_boost =
+                            (persisted.volume_boost_cap as f64).clamp(100.0, 150.0);
+                    }
+                    restored
                 };
 
                 if let Ok(preset_str) = std::env::var("MUVRIX_EQ_PRESET") {
@@ -605,6 +657,8 @@ impl MuvrixApp {
                 eq
             },
             eq_show_q_factors: false,
+            custom_eq_preset_name_input: String::new(),
+            selected_custom_eq_preset: None,
             audio_devices: initial_audio_devices,
             selected_audio_device: persisted.selected_audio_device,
             media_capabilities,
@@ -673,6 +727,9 @@ impl MuvrixApp {
                 None
             },
             network_host_key_input: String::new(),
+            editing_network_conn_id: None,
+            network_testing: false,
+            network_test_rx: None,
             stream_buffer_mb: persisted.stream_buffer_mb,
             stream_back_buffer_mb: persisted.stream_back_buffer_mb,
             stream_readahead_secs: persisted.stream_readahead_secs,
@@ -683,6 +740,7 @@ impl MuvrixApp {
             browsing_entries: Vec::new(),
             browsing_loading: false,
             browsing_error: None,
+            remote_browse_rx: None,
             settings_tab: match std::env::var("MUVRIX_SETTINGS_TAB").as_deref() {
                 Ok("audio" | "equalizer") => SettingsTab::Audio,
                 Ok("enhancement" | "video") => SettingsTab::VideoEnhancement,
@@ -1059,7 +1117,7 @@ impl MuvrixApp {
             capture: crate::app::capture::CaptureState::from_env(),
             is_cinema_mode: false,
             overlay_alpha: 1.0,
-            reduce_motion: false,
+            reduce_motion: persisted.reduce_motion,
             deck_rect: None,
             top_overlay_rect: None,
             playlist_drawer_width: 300.0,
@@ -1067,6 +1125,14 @@ impl MuvrixApp {
             sync_adjust_ms: 50.0,
             sync_panel_open: false,
             osd_notice: None,
+            center_feedback: None,
+            show_remaining_time: false,
+            up_next_countdown_started: None,
+            up_next_cancelled: false,
+            seek_preview_textures: std::collections::HashMap::new(),
+            seek_preview_order: Vec::new(),
+            seek_preview_inflight: None,
+            seek_preview_worker: None,
             skip_seconds: 10.0,
             pre_mute_volume: None,
             always_on_top: false,
@@ -1100,6 +1166,7 @@ impl MuvrixApp {
                 Ok("seek_forward") => Some(crate::app::actions::PlayerAction::SeekForwardShort),
                 _ => None,
             },
+            recording_shortcut_slot: crate::app::shortcuts::BindingSlot::Primary,
             active_profile: None,
             available_profiles: Vec::new(),
             profile_switch_elapsed: None,
@@ -1119,7 +1186,9 @@ impl MuvrixApp {
 
         // Embedded typefaces first, so no text is laid out with egui defaults.
         crate::fonts::install(&startup_ctx);
-        app.custom_theme.apply_to_context(&startup_ctx);
+        if app.theme_mode == muvrix_player::ThemeMode::Custom {
+            app.custom_theme.apply_to_context(&startup_ctx);
+        }
         app.reload_profiles_from_db();
         if let Some(active) = app.active_profile.clone() {
             let _ = app.switch_profile(active.id);
@@ -1135,15 +1204,34 @@ impl MuvrixApp {
         }
         app.refresh_audio_devices();
         app.apply_video_enhancements();
+        let _ = app.controller.set_deinterlace(app.deinterlace);
+        if app.borderless_mode {
+            startup_ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(false));
+        }
         app.apply_equalizer_settings();
+        app.apply_ytdl_settings();
+        app.apply_verbose_logging();
         let _ = app
             .controller
             .set_volume_boost(app.equalizer_settings.volume_boost);
+        let _ = app.controller.set_gapless_audio(&app.gapless_audio_mode);
         let _ = app.controller.configure_stream_buffering(
             (persisted.stream_buffer_mb as u64) * 1024 * 1024,
             (persisted.stream_back_buffer_mb as u64) * 1024 * 1024,
             persisted.stream_readahead_secs as f64,
         );
+        let mpv_conf =
+            crate::config_editor::config_path(crate::config_editor::ConfigEditorFile::MpvConf);
+        if mpv_conf.exists() {
+            if let Ok(text) = std::fs::read_to_string(&mpv_conf) {
+                if !text.trim().is_empty() {
+                    let _ = app
+                        .controller
+                        .handle()
+                        .command(&["load-config-file", mpv_conf.to_string_lossy().as_ref()]);
+                }
+            }
+        }
 
         if std::env::var("MUVRIX_SETTINGS_TAB").as_deref() == Ok("network") {
             if let Ok(conns) = app.db.list_connections() {

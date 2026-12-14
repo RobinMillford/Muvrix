@@ -1,5 +1,4 @@
 use eframe::egui::{self, RichText};
-use muvrix_player::SeekMode;
 
 use crate::app::{format_timestamp, MuvrixApp};
 use crate::branding::BrandPalette;
@@ -38,7 +37,7 @@ impl MuvrixApp {
     pub(crate) fn render_library_details_drawer(&mut self, ui: &mut egui::Ui) {
         ui.add_space(4.0);
         let mut close_drawer = false;
-        let mut play_path: Option<String> = None;
+        let mut play_path: Option<(String, Option<f64>)> = None;
         let mut enqueue_path: Option<String> = None;
         let mut persistent_save: Option<(String, Option<String>, u64)> = None;
         let mut delete_bm_id: Option<i64> = None;
@@ -78,7 +77,7 @@ impl MuvrixApp {
                     // Actions
                     ui.horizontal(|ui| {
                         if ui.button(RichText::new("Play Now").strong()).clicked() {
-                            play_path = Some(item_view.item.canonical_path.clone());
+                            play_path = Some((item_view.item.canonical_path.clone(), None));
                         }
                         if ui.button("Enqueue").clicked() {
                             enqueue_path = Some(item_view.item.canonical_path.clone());
@@ -546,12 +545,10 @@ impl MuvrixApp {
                                                         bm.note.clone().unwrap_or_default();
                                                 }
                                                 if ui.button("Jump").clicked() {
-                                                    play_path =
-                                                        Some(item_view.item.canonical_path.clone());
-                                                    let _ = self.controller.seek(
-                                                        bm.timestamp_seconds(),
-                                                        SeekMode::Absolute,
-                                                    );
+                                                    play_path = Some((
+                                                        item_view.item.canonical_path.clone(),
+                                                        Some(bm.timestamp_seconds()),
+                                                    ));
                                                 }
                                             },
                                         );
@@ -576,8 +573,12 @@ impl MuvrixApp {
         if close_drawer {
             self.selected_library_item = None;
         }
-        if let Some(path) = play_path {
-            self.load_file(&path);
+        if let Some((path, resume_pos)) = play_path {
+            if let Some(pos) = resume_pos.filter(|p| *p > 0.0) {
+                self.load_file_and_resume(&path, pos);
+            } else {
+                self.load_file(&path);
+            }
             self.current_view = AppView::Player;
         }
         if let Some(path) = enqueue_path {

@@ -141,6 +141,7 @@ impl MuvrixApp {
                 .on_hover_text("Enables granular trace and telemetry output for troubleshooting.")
                 .changed()
             {
+                self.apply_verbose_logging();
                 self.save_media_settings();
             }
             ui.add_space(4.0);

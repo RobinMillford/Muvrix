@@ -67,24 +67,23 @@ impl MuvrixApp {
                             icons::icon_label(ui, Icon::Search, 15.0, BrandPalette::SECONDARY_TEXT);
                             ui.add_space(4.0);
                             let resp = ui.add(
-                                egui::TextEdit::singleline(&mut self.settings_search)
+                                egui::TextEdit::singleline(&mut self.global_search_query)
                                     .hint_text("Search media catalog, settings & commands...")
                                     .desired_width((ui.available_width() - 80.0).max(180.0)),
                             );
                             if resp.changed() {
                                 search_changed = true;
-                                self.global_search_query = self.settings_search.clone();
-                                self.global_search_active = !self.settings_search.trim().is_empty();
+                                self.global_search_active =
+                                    !self.global_search_query.trim().is_empty();
                             }
-                            if !self.settings_search.is_empty() && ui.button("Clear").clicked() {
-                                self.settings_search.clear();
+                            if !self.global_search_query.is_empty() && ui.button("Clear").clicked() {
                                 self.global_search_query.clear();
                                 self.global_search_active = false;
                                 search_changed = true;
                             }
                         });
                         if search_changed {
-                            let q = self.settings_search.clone();
+                            let q = self.global_search_query.clone();
                             self.run_global_search(&q);
                         }
                     });
@@ -666,12 +665,18 @@ impl MuvrixApp {
                     // Phase C5: Quick Access Section: Recently Added
                     if !self.home_recently_added.is_empty() {
                         ui.add_space(14.0);
-                        ui_components::section_header(
+                        if ui_components::section_header(
                             ui,
                             "Recently Added to Library",
                             Some(self.home_recently_added.len()),
                             Some("View Library →"),
-                        );
+                        ) == Some(true)
+                        {
+                            self.library_filter.favourites_only = false;
+                            self.library_page = 0;
+                            self.refresh_library();
+                            self.current_view = AppView::Library;
+                        }
                         ui.add_space(6.0);
                         ui_components::card_frame().show(ui, |ui| {
                             for item in self.home_recently_added.iter().take(4) {
@@ -699,12 +704,18 @@ impl MuvrixApp {
                     // Phase C5: Quick Access Section: Favorites
                     if !self.home_favorites.is_empty() {
                         ui.add_space(14.0);
-                        ui_components::section_header(
+                        if ui_components::section_header(
                             ui,
                             "Favorite Media",
                             Some(self.home_favorites.len()),
                             Some("View Favorites →"),
-                        );
+                        ) == Some(true)
+                        {
+                            self.library_filter.favourites_only = true;
+                            self.library_page = 0;
+                            self.refresh_library();
+                            self.current_view = AppView::Library;
+                        }
                         ui.add_space(6.0);
                         ui_components::card_frame().show(ui, |ui| {
                             for item in self.home_favorites.iter().take(4) {

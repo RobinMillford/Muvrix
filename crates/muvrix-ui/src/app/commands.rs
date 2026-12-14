@@ -4,7 +4,11 @@ use eframe::egui::{self, Vec2};
 use muvrix_core::lyrics::{resolve_lyrics, LrcFile, LyricSource};
 use muvrix_player::equalizer::EqualizerManager;
 use muvrix_player::shader::ShaderManager;
-use muvrix_player::{AbLoopState, MpvexCommand, PlaybackState, RepeatMode, SeekMode};
+use muvrix_player::{
+    AbLoopState, AccentColor, Anime4KPreset, AudioChannelsSetting, MpvexCommand, PlaybackState,
+    RepeatMode, SeekMode, ShaderQuality, SubtitleJustify, TargetPrimaries, TargetTrc, ThemeMode,
+    ToneMappingAlgorithm,
+};
 
 use crate::app::{
     format_timestamp, mini_player_window_state, sleep_deadline_for, MuvrixApp, SleepTimer,
@@ -34,6 +38,12 @@ impl MuvrixApp {
     /// Loads a video file or URL into the playback controller, resolving relative paths,
     /// home directories (~), and candidate fixtures.
     pub fn load_file(&mut self, raw_path: &str) {
+        self.load_file_with_resume(raw_path, None);
+    }
+
+    /// Loads a media file and seeks asynchronously once `FileLoaded` arrives if
+    /// `explicit_resume` is `Some(pos)` with `pos > 0.0`.
+    fn load_file_with_resume(&mut self, raw_path: &str, explicit_resume: Option<f64>) {
         let trimmed = raw_path.trim();
         if trimmed.is_empty() {
             return;
@@ -55,9 +65,20 @@ impl MuvrixApp {
                 self.reset_decoder_for_new_media();
 
                 // Check for saved resume position before loading
-                let resume_pos = self.history_store.get_resume_position(&path_str);
+                let resume_pos = if explicit_resume.is_none() {
+                    self.history_store.get_resume_position(&path_str)
+                } else {
+                    None
+                };
 
-                match self.controller.load_file(&path_str) {
+                let load_result = match explicit_resume.filter(|pos| *pos > 0.0) {
+                    Some(pos) => self
+                        .controller
+                        .reload_with_resume(&path_str, pos, None, None),
+                    None => self.controller.load_file(&path_str),
+                };
+
+                match load_result {
                     Ok(()) => {
                         // Test-only: long-duration reliability runs need a
                         // source longer than the fixture. Production never sets
@@ -84,12 +105,18 @@ impl MuvrixApp {
                         self.decode_attempt = 0;
                         self.decode_observation = None;
                         self.hdr_state = None;
+                        self.up_next_countdown_started = None;
+                        self.up_next_cancelled = false;
+                        self.seek_preview_textures.clear();
+                        self.seek_preview_order.clear();
+                        self.seek_preview_inflight = None;
                         self.status_message = format!("Loading: {path_str}");
+                        self.controller.prefetch_next_track();
                         // Immediately record initial entry in history store
                         self.history_store.record_playback(&path_str, 0.0, 0.0);
                         let _ = self.history_store.save();
 
-                        // Offer resume prompt if saved position > 10s
+                        // Offer resume prompt if saved position > 10s (unless already jumping to a timestamp)
                         if let Some(pos) = resume_pos {
                             self.pending_resume_prompt = Some((path_str.clone(), pos));
                         } else {
@@ -124,12 +151,7 @@ impl MuvrixApp {
 
     /// Loads a media file and immediately resumes playback at the designated timestamp.
     pub fn load_file_and_resume(&mut self, raw_path: &str, resume_pos: f64) {
-        self.load_file(raw_path);
-        if resume_pos > 0.0 {
-            let _ = self.controller.seek(resume_pos, SeekMode::Absolute);
-            self.pending_resume_prompt = None;
-            let _ = self.controller.play();
-        }
+        self.load_file_with_resume(raw_path, (resume_pos > 0.0).then_some(resume_pos));
     }
 
     /// Resolves and loads the first existing preset fixture from a list of candidate paths.
@@ -180,8 +202,8 @@ impl MuvrixApp {
             .add_filter(
                 "Media Files",
                 &[
-                    "mp4", "mkv", "webm", "avi", "mov", "flv", "ts", "m4v", "wmv", "mp3", "flac",
-                    "wav", "m4a", "aac", "ogg", "opus", "ac3", "dts",
+                    "mp4", "mkv", "webm", "avi", "mov", "flv", "ts", "m4v", "wmv", "iso", "mp3",
+                    "flac", "wav", "m4a", "aac", "ogg", "opus", "ac3", "dts",
                 ],
             )
             .pick_file()
@@ -319,9 +341,11 @@ impl MuvrixApp {
             }
             MediaAction::Next => {
                 let _ = self.controller.playlist_next();
+                self.controller.prefetch_next_track();
             }
             MediaAction::Previous => {
                 let _ = self.controller.playlist_prev();
+                self.controller.prefetch_next_track();
             }
             MediaAction::SeekBy(offset_us) => {
                 let _ = self
@@ -566,7 +590,19 @@ impl MuvrixApp {
     /// Toggles compact mini-player floating mode (resizes main window to 480x270 and requests AlwaysOnTop).
     pub fn toggle_pip(&mut self, ctx: &egui::Context) {
         self.is_pip = !self.is_pip;
-        let (decorations, level) = mini_player_window_state(self.is_pip);
+        let (decorations, pip_level) = mini_player_window_state(self.is_pip);
+        let level = if self.is_pip {
+            pip_level
+        } else if self.always_on_top {
+            egui::WindowLevel::AlwaysOnTop
+        } else {
+            egui::WindowLevel::Normal
+        };
+        let decorations = if !self.is_pip && self.borderless_mode {
+            false
+        } else {
+            decorations
+        };
         ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(decorations));
         ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(level));
         if self.is_pip {
@@ -578,6 +614,30 @@ impl MuvrixApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(1280.0, 720.0)));
             self.status_message = "Exited Compact Mini-Player mode".to_string();
         }
+    }
+
+    pub fn toggle_borderless(&mut self, ctx: &egui::Context) {
+        self.borderless_mode = !self.borderless_mode;
+        if !self.is_pip {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!self.borderless_mode));
+        }
+        self.save_media_settings();
+        self.push_osd(if self.borderless_mode {
+            "Borderless window enabled"
+        } else {
+            "Window title bar restored"
+        });
+    }
+
+    pub fn sync_system_tray_enabled(&mut self) {
+        if self.system_tray_enabled {
+            if self.system_tray.is_none() {
+                self.system_tray = crate::tray::SystemTray::start();
+            }
+        } else {
+            self.system_tray = None;
+        }
+        self.save_media_settings();
     }
 
     /// Reloads lyrics for the currently active media file using the 4-tier precedence:
@@ -642,15 +702,35 @@ impl MuvrixApp {
 
     pub fn apply_video_enhancements(&mut self) {
         let _ = ShaderManager::apply_adjustments(self.controller.handle(), &self.video_settings);
-        // Re-assert the shell-owned output target after the adjustment write.
-        // `Auto` in the adjustment settings no longer writes target-trc/prim, but
-        // this also covers an explicit non-Auto selection or a reset on an HDR
-        // surface: the output surface remains the authority.
-        let _ = ShaderManager::apply_output_target(
-            self.controller.handle(),
-            self.output.native_hdr_available,
-            self.output.target_peak_nits,
-        );
+        // Re-assert the shell-owned output target only for fields left at `Auto`.
+        // Explicit user overrides of target-trc / target-prim / target-peak stay active.
+        if self.video_settings.target_trc == TargetTrc::Auto
+            || self.video_settings.target_prim == TargetPrimaries::Auto
+        {
+            let _ = ShaderManager::apply_output_target(
+                self.controller.handle(),
+                self.output.native_hdr_available,
+                self.output.target_peak_nits,
+            );
+            if self.video_settings.target_trc != TargetTrc::Auto {
+                let _ = self
+                    .controller
+                    .handle()
+                    .set_property_string("target-trc", self.video_settings.target_trc.as_str());
+            }
+            if self.video_settings.target_prim != TargetPrimaries::Auto {
+                let _ = self
+                    .controller
+                    .handle()
+                    .set_property_string("target-prim", self.video_settings.target_prim.as_str());
+            }
+            if self.video_settings.target_peak > 0 {
+                let _ = self.controller.handle().set_property_string(
+                    "target-peak",
+                    &self.video_settings.target_peak.to_string(),
+                );
+            }
+        }
         let trc = self
             .controller
             .handle()
@@ -827,6 +907,20 @@ impl MuvrixApp {
             "Cleared AutoEq profile; reverted to standard 10-band equalizer.".to_string();
     }
 
+    pub fn schedule_media_settings_save(&mut self) {
+        self.pending_settings_save =
+            Some(std::time::Instant::now() + std::time::Duration::from_millis(400));
+    }
+
+    pub fn apply_verbose_logging(&self) {
+        if self.verbose_logging {
+            log::set_max_level(log::LevelFilter::Trace);
+            let _ = self.controller.handle().request_log_messages("v");
+        } else {
+            let _ = self.controller.handle().request_log_messages("warn");
+        }
+    }
+
     pub fn save_media_settings(&self) {
         let current_volume = self.controller.volume();
         let settings = muvrix_player::PersistedMediaSettings {
@@ -846,8 +940,26 @@ impl MuvrixApp {
             preferred_audio_languages: self.preferred_audio_languages.clone(),
             default_audio_delay_ms: self.default_audio_delay_ms,
             volume_boost_cap: self.equalizer_settings.volume_boost as i32,
+            gapless_audio_mode: self.gapless_audio_mode.clone(),
+            hwdec_mode: self.hwdec_mode.clone(),
+            deinterlace: self.deinterlace,
+            osd_autohide_ms: self.osd_autohide_delay.as_millis() as u64,
+            mouse_bindings: self.mouse_bindings.clone(),
+            borderless_window: self.borderless_mode,
+            system_tray_enabled: self.system_tray_enabled,
+            ytdl_enabled: self.ytdl_enabled,
+            ytdl_format: self.ytdl_format.clone(),
+            ytdl_cookies_browser: self.ytdl_cookies_browser.clone(),
+            ytdl_custom_path: self.ytdl_custom_path.clone(),
+            audio_spdif: self.audio_spdif.clone(),
+            audio_exclusive: self.audio_exclusive,
+            replaygain_mode: self.replaygain_mode,
+            replaygain_preamp_db: self.replaygain_preamp_db,
+            replaygain_clip: self.replaygain_clip,
+            opensubtitles_api_key: self.opensubtitles_api_key.clone(),
             background_audio: self.background_audio,
             verbose_logging: self.verbose_logging,
+            reduce_motion: self.reduce_motion,
             stream_buffer_mb: self.stream_buffer_mb,
             stream_back_buffer_mb: self.stream_back_buffer_mb,
             stream_readahead_secs: self.stream_readahead_secs,
@@ -885,6 +997,58 @@ impl MuvrixApp {
             eq.dynaudnorm = true;
         }
         let _ = EqualizerManager::apply_unified_to_handle(self.controller.handle(), &eq, needs_pan);
+        let _ = self
+            .controller
+            .handle()
+            .set_property_string("audio-spdif", &self.audio_spdif);
+        let _ = self.controller.handle().set_property_string(
+            "audio-exclusive",
+            if self.audio_exclusive { "yes" } else { "no" },
+        );
+        let _ = self
+            .controller
+            .handle()
+            .set_property_string("replaygain", self.replaygain_mode.mpv_value());
+        let _ = self.controller.handle().set_property(
+            "replaygain-preamp",
+            self.replaygain_preamp_db.clamp(-15.0, 15.0),
+        );
+        let _ = self.controller.handle().set_property_string(
+            "replaygain-clip",
+            if self.replaygain_clip { "yes" } else { "no" },
+        );
+    }
+
+    /// Synchronizes `yt-dlp` streaming options (`ytdl`, `ytdl-format`, cookies, path) to libmpv.
+    pub fn apply_ytdl_settings(&self) {
+        let handle = self.controller.handle();
+        let _ = handle.set_property_string("ytdl", if self.ytdl_enabled { "yes" } else { "no" });
+        if !self.ytdl_format.trim().is_empty() {
+            let _ = handle.set_property_string("ytdl-format", self.ytdl_format.trim());
+        }
+        let browser = self.ytdl_cookies_browser.trim();
+        let raw_opts = if browser.is_empty() {
+            String::new()
+        } else {
+            format!("cookies-from-browser={browser}")
+        };
+        let _ = handle.set_property_string("ytdl-raw-options", &raw_opts);
+        let data_dir = crate::crash::data_dir();
+        if let Some(resolved) =
+            muvrix_core::ytdl_tools::resolve_ytdlp_binary(&self.ytdl_custom_path, Some(&data_dir))
+        {
+            let _ = handle.set_property_string(
+                "script-opts",
+                &format!("ytdl_hook-ytdl_path={}", resolved.display()),
+            );
+        } else if !self.ytdl_custom_path.trim().is_empty() {
+            let _ = handle.set_property_string(
+                "script-opts",
+                &format!("ytdl_hook-ytdl_path={}", self.ytdl_custom_path.trim()),
+            );
+        } else {
+            let _ = handle.set_property_string("script-opts", "");
+        }
     }
 
     /// Exports current application configuration to a user-selected XML backup file.
@@ -956,10 +1120,111 @@ impl MuvrixApp {
             match std::fs::read_to_string(&file) {
                 Ok(content) => match muvrix_core::backup::BackupSettings::from_xml(&content) {
                     Ok(backup) => {
+                        self.audio_channels = match backup.audio_channels.to_lowercase().as_str() {
+                            "autosafe" | "auto-safe" | "auto_safe" => {
+                                AudioChannelsSetting::AutoSafe
+                            }
+                            "mono" => AudioChannelsSetting::Mono,
+                            "stereo" => AudioChannelsSetting::Stereo,
+                            "reversestereo" | "reverse-stereo" | "reverse_stereo" => {
+                                AudioChannelsSetting::ReverseStereo
+                            }
+                            "5.1" | "surround51" | "surround_51" => {
+                                AudioChannelsSetting::Surround51
+                            }
+                            "7.1" | "surround71" | "surround_71" => {
+                                AudioChannelsSetting::Surround71
+                            }
+                            _ => AudioChannelsSetting::Auto,
+                        };
                         self.volume_normalization = backup.volume_normalization;
                         self.audio_pitch_correction = backup.audio_pitch_correction;
                         self.preferred_audio_languages = backup.preferred_audio_languages;
                         self.default_audio_delay_ms = backup.default_audio_delay_ms;
+                        if backup.volume_boost_cap >= 100 {
+                            self.equalizer_settings.volume_boost =
+                                (backup.volume_boost_cap as f64).clamp(100.0, 150.0);
+                        }
+                        if backup.volume > 0.0 {
+                            let _ = self.controller.set_volume(backup.volume.clamp(0.0, 150.0));
+                        }
+                        self.theme_mode = match backup.theme_mode.to_lowercase().as_str() {
+                            "dark" => ThemeMode::Dark,
+                            "light" => ThemeMode::Light,
+                            "amoled" => ThemeMode::Amoled,
+                            "custom" => ThemeMode::Custom,
+                            _ => ThemeMode::Obsidian,
+                        };
+                        self.accent_color = match backup.accent_color.to_lowercase().as_str() {
+                            "blue" => AccentColor::Blue,
+                            "purple" => AccentColor::Purple,
+                            "teal" => AccentColor::Teal,
+                            "green" => AccentColor::Green,
+                            "orange" => AccentColor::Orange,
+                            "red" => AccentColor::Red,
+                            _ => AccentColor::Lime,
+                        };
+                        if !backup.sub_font.trim().is_empty() {
+                            self.active_styling.font = backup.sub_font;
+                        }
+                        if backup.sub_font_size > 0 {
+                            self.active_styling.font_size = backup.sub_font_size as i64;
+                        }
+                        if !backup.sub_color.trim().is_empty() {
+                            self.active_styling.color = backup.sub_color;
+                        }
+                        if !backup.sub_border_color.trim().is_empty() {
+                            self.active_styling.border_color = backup.sub_border_color;
+                        }
+                        self.active_styling.border_size = backup.sub_border_size;
+                        self.active_styling.sub_shadow_offset = backup.sub_shadow_offset;
+                        if !backup.sub_back_color.trim().is_empty() {
+                            self.active_styling.sub_back_color = backup.sub_back_color;
+                        }
+                        self.active_styling.margin_y = backup.sub_margin_y as i64;
+                        self.active_styling.pos = backup.sub_pos.clamp(0, 100) as i64;
+                        if backup.sub_speed > 0.0 {
+                            self.active_styling.sub_speed = backup.sub_speed;
+                        }
+                        self.active_styling.sub_justify =
+                            match backup.sub_justify.to_lowercase().as_str() {
+                                "left" => SubtitleJustify::Left,
+                                "center" => SubtitleJustify::Center,
+                                "right" => SubtitleJustify::Right,
+                                _ => SubtitleJustify::Auto,
+                            };
+                        self.active_styling.ass_override = backup.ass_override;
+                        self.anime4k_preset = match backup.anime4k_preset.to_lowercase().as_str() {
+                            "modea" => Anime4KPreset::ModeA,
+                            "modeb" => Anime4KPreset::ModeB,
+                            "modec" => Anime4KPreset::ModeC,
+                            "modeaa" => Anime4KPreset::ModeAA,
+                            "modebb" => Anime4KPreset::ModeBB,
+                            "modeca" => Anime4KPreset::ModeCA,
+                            _ => Anime4KPreset::Disabled,
+                        };
+                        self.anime4k_quality = match backup.anime4k_quality.to_lowercase().as_str()
+                        {
+                            "fast" => ShaderQuality::Fast,
+                            "high" => ShaderQuality::High,
+                            _ => ShaderQuality::Balanced,
+                        };
+                        self.video_settings.tone_mapping =
+                            match backup.tone_mapping.to_lowercase().as_str() {
+                                "clip" => ToneMappingAlgorithm::Clip,
+                                "mobius" => ToneMappingAlgorithm::Mobius,
+                                "reinhard" => ToneMappingAlgorithm::Reinhard,
+                                "hable" => ToneMappingAlgorithm::Hable,
+                                "gamma" => ToneMappingAlgorithm::Gamma,
+                                "linear" => ToneMappingAlgorithm::Linear,
+                                "spline" => ToneMappingAlgorithm::Spline,
+                                "bt2390" => ToneMappingAlgorithm::Bt2390,
+                                "bt2446a" => ToneMappingAlgorithm::Bt2446a,
+                                "st2094_40" => ToneMappingAlgorithm::St2094_40,
+                                "st2094_10" => ToneMappingAlgorithm::St2094_10,
+                                _ => ToneMappingAlgorithm::Auto,
+                            };
+                        self.video_settings.deband = backup.deband;
                         self.background_audio = backup.background_audio;
                         self.verbose_logging = backup.verbose_logging;
                         self.history_store.set_enabled(backup.history_enabled);
@@ -967,7 +1232,13 @@ impl MuvrixApp {
                             .set_auto_resume(backup.auto_resume_enabled);
                         let _ = self.history_store.save();
 
+                        let _ = self
+                            .controller
+                            .set_subtitle_styling(self.active_styling.clone());
+                        self.apply_video_enhancements();
+                        self.apply_equalizer_settings();
                         self.sync_audio_preferences();
+                        self.apply_verbose_logging();
                         self.save_media_settings();
                         self.advanced_status = Some(format!(
                             "Imported settings from {} (schema v{})",
@@ -1020,8 +1291,44 @@ impl MuvrixApp {
         self.audio_pitch_correction = loaded.audio_pitch_correction;
         self.preferred_audio_languages = loaded.preferred_audio_languages;
         self.default_audio_delay_ms = loaded.default_audio_delay_ms;
+        self.gapless_audio_mode = loaded.gapless_audio_mode;
+        self.hwdec_mode = loaded.hwdec_mode;
+        self.deinterlace = loaded.deinterlace;
+        self.decode_policy = muvrix_player::DecodePolicy::for_current_with_preference(
+            self.native_display_kind.is_some(),
+            Some(&self.hwdec_mode),
+        );
+        let _ = self
+            .controller
+            .handle()
+            .set_property_string("hwdec", self.decode_policy.initial_mode());
+        let _ = self.controller.set_deinterlace(self.deinterlace);
+        if loaded.volume_boost_cap >= 100 {
+            self.equalizer_settings.volume_boost =
+                (loaded.volume_boost_cap as f64).clamp(100.0, 150.0);
+        }
+        let _ = self
+            .controller
+            .set_volume_boost(self.equalizer_settings.volume_boost);
+        let _ = self.controller.set_gapless_audio(&self.gapless_audio_mode);
         self.background_audio = loaded.background_audio;
         self.verbose_logging = loaded.verbose_logging;
+        self.osd_autohide_delay = std::time::Duration::from_millis(loaded.osd_autohide_ms);
+        self.mouse_bindings = loaded.mouse_bindings;
+        self.borderless_mode = loaded.borderless_window;
+        self.system_tray_enabled = loaded.system_tray_enabled;
+        self.ytdl_enabled = loaded.ytdl_enabled;
+        self.ytdl_format = loaded.ytdl_format;
+        self.ytdl_cookies_browser = loaded.ytdl_cookies_browser;
+        self.ytdl_custom_path = loaded.ytdl_custom_path;
+        self.audio_spdif = loaded.audio_spdif;
+        self.audio_exclusive = loaded.audio_exclusive;
+        self.replaygain_mode = loaded.replaygain_mode;
+        self.replaygain_preamp_db = loaded.replaygain_preamp_db;
+        self.replaygain_clip = loaded.replaygain_clip;
+        self.opensubtitles_api_key = loaded.opensubtitles_api_key;
+        self.apply_ytdl_settings();
+        self.apply_verbose_logging();
         self.sync_audio_preferences();
         self.advanced_status = Some("Reloaded settings and flushed config cache".to_string());
     }

@@ -325,6 +325,74 @@ impl MuvrixApp {
                     });
             });
 
+            // Custom Equalizer Presets CRUD
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Custom Preset:");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.custom_eq_preset_name_input)
+                        .desired_width(130.0)
+                        .hint_text("Preset name..."),
+                );
+                let name_trimmed = self.custom_eq_preset_name_input.trim().to_string();
+                if ui
+                    .add_enabled(!name_trimmed.is_empty(), egui::Button::new("Save"))
+                    .clicked()
+                {
+                    self.equalizer_settings.save_custom_preset(&name_trimmed);
+                    self.selected_custom_eq_preset = Some(name_trimmed.clone());
+                    self.save_media_settings();
+                }
+
+                let existing_names: Vec<String> = self
+                    .equalizer_settings
+                    .custom_presets
+                    .iter()
+                    .map(|p| p.name.clone())
+                    .collect();
+                if !existing_names.is_empty() {
+                    let selected_label = self
+                        .selected_custom_eq_preset
+                        .as_deref()
+                        .unwrap_or("Load Saved...");
+                    egui::ComboBox::from_id_salt("custom_eq_preset_combo")
+                        .selected_text(selected_label)
+                        .show_ui(ui, |ui| {
+                            for name in &existing_names {
+                                let is_sel =
+                                    self.selected_custom_eq_preset.as_deref() == Some(name.as_str());
+                                if ui.selectable_label(is_sel, name).clicked()
+                                    && self.equalizer_settings.restore_custom_preset(name)
+                                {
+                                    self.selected_custom_eq_preset = Some(name.clone());
+                                    self.custom_eq_preset_name_input = name.clone();
+                                    eq_changed = true;
+                                }
+                            }
+                        });
+
+                    if let Some(sel_name) = self.selected_custom_eq_preset.clone() {
+                        let can_rename =
+                            !name_trimmed.is_empty() && name_trimmed != sel_name;
+                        if ui
+                            .add_enabled(can_rename, egui::Button::new("Rename"))
+                            .clicked()
+                            && self
+                                .equalizer_settings
+                                .rename_custom_preset(&sel_name, &name_trimmed)
+                        {
+                            self.selected_custom_eq_preset = Some(name_trimmed);
+                            self.save_media_settings();
+                        }
+                        if ui.button("Delete").clicked()
+                            && self.equalizer_settings.delete_custom_preset(&sel_name)
+                        {
+                            self.selected_custom_eq_preset = None;
+                            self.save_media_settings();
+                        }
+                    }
+                }
+            });
+
             ui.add_space(4.0);
 
             // Headroom Warning and Auto-Attenuate button
@@ -391,11 +459,25 @@ impl MuvrixApp {
                             format!("{:.0}", freq)
                         };
                         ui.label(RichText::new(&label).size(10.5));
+                        if let Some(band) = self.equalizer_settings.bands.get_mut(i) {
+                            let mut band_enabled = band.enabled;
+                            if ui
+                                .checkbox(&mut band_enabled, "")
+                                .on_hover_text("Enable/bypass this frequency band")
+                                .changed()
+                            {
+                                band.enabled = band_enabled;
+                                eq_changed = true;
+                            }
+                        }
                         let slider =
                             egui::Slider::new(&mut self.equalizer_settings.gains[i], -12.0..=12.0)
                                 .vertical()
                                 .show_value(false);
                         if ui.add_sized([24.0, 85.0], slider).changed() {
+                            if let Some(band) = self.equalizer_settings.bands.get_mut(i) {
+                                band.gain_db = self.equalizer_settings.gains[i];
+                            }
                             self.equalizer_settings.active_preset = EqualizerPreset::Custom;
                             self.equalizer_settings.autoeq_profile = None;
                             eq_changed = true;
@@ -604,9 +686,14 @@ impl MuvrixApp {
             });
 
             ui.add_space(2.0);
+            let backend_note = if muvrix_player::EqualizerManager::supports_bs2b() {
+                "Backend: Native Bauer bs2b"
+            } else {
+                "Backend: Built-in FFmpeg stereotools crossfeed (libbs2b not in runtime)"
+            };
             ui.label(
                 RichText::new(format!(
-                    "Active Profile: {}",
+                    "Active Profile: {} ({backend_note})",
                     self.equalizer_settings.crossfeed_preset.description()
                 ))
                 .italics()
@@ -913,17 +1000,37 @@ impl MuvrixApp {
             );
             ui.add_space(4.0);
 
-            let mut gapless = self.controller.gapless_audio();
-            if ui
-                .checkbox(&mut gapless, "Enable Gapless Audio Playback")
-                .on_hover_text(
-                    "Keep audio hardware sinks continuously initialized across track transitions.",
-                )
-                .changed()
-            {
-                let mode = if gapless { "yes" } else { "no" };
-                let _ = self.controller.set_gapless_audio(mode);
-            }
+            ui.horizontal(|ui| {
+                ui.label("Gapless Mode:");
+                let current_mode = self.gapless_audio_mode.as_str();
+                let mode_label = match current_mode {
+                    "no" => "Off",
+                    "weak" => "Weak (Format Match Only)",
+                    _ => "Standard (Yes)",
+                };
+                let mut next_mode: Option<&'static str> = None;
+                egui::ComboBox::from_id_salt("gapless_audio_mode_combo")
+                    .selected_text(mode_label)
+                    .show_ui(ui, |ui| {
+                        for (val, label) in [
+                            ("yes", "Standard (Yes)"),
+                            ("weak", "Weak (Format Match Only)"),
+                            ("no", "Off"),
+                        ] {
+                            if ui
+                                .selectable_label(current_mode == val, label)
+                                .clicked()
+                            {
+                                next_mode = Some(val);
+                            }
+                        }
+                    });
+                if let Some(mode) = next_mode {
+                    self.gapless_audio_mode = mode.to_string();
+                    let _ = self.controller.set_gapless_audio(mode);
+                    self.save_media_settings();
+                }
+            });
 
             ui.add_space(2.0);
             ui.label(
@@ -967,6 +1074,8 @@ impl MuvrixApp {
                         AudioChannelsSetting::Mono,
                         AudioChannelsSetting::Stereo,
                         AudioChannelsSetting::ReverseStereo,
+                        AudioChannelsSetting::Surround51,
+                        AudioChannelsSetting::Surround71,
                     ] {
                         let selected = current_channels == option;
                         if ui
@@ -1076,10 +1185,10 @@ impl MuvrixApp {
             // Volume Boost Ceiling
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Volume Boost Ceiling:").strong());
-                let mut boost = self.equalizer_settings.volume_boost.clamp(100.0, 130.0);
+                let mut boost = self.equalizer_settings.volume_boost.clamp(100.0, 150.0);
                 if ui
                     .add(
-                        egui::Slider::new(&mut boost, 100.0..=130.0)
+                        egui::Slider::new(&mut boost, 100.0..=150.0)
                             .text("% (software gain)"),
                     )
                     .changed()
@@ -1231,6 +1340,100 @@ impl MuvrixApp {
                 .changed()
             {
                 self.apply_equalizer_settings();
+            }
+        });
+
+        ui.add_space(6.0);
+
+        // =====================================================================
+        // SECTION 7: Bitstream Passthrough, Exclusive Output & ReplayGain
+        // =====================================================================
+        ui.group(|ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("7. Bitstream Passthrough, Exclusive Audio & ReplayGain")
+                    .strong()
+                    .size(14.0)
+                    .color(BrandPalette::ELECTRIC_LIME),
+            );
+            ui.label(
+                RichText::new(
+                    "Pass encoded surround streams (S/PDIF / HDMI) directly to AVR receivers, lock exclusive audio output, and normalize album/track ReplayGain tags.",
+                )
+                .size(12.0)
+                .color(BrandPalette::MUTED_TEXT),
+            );
+            ui.add_space(6.0);
+
+            let prev_spdif = self.audio_spdif.clone();
+            let prev_excl = self.audio_exclusive;
+            let prev_rg_mode = self.replaygain_mode;
+            let prev_rg_preamp = self.replaygain_preamp_db;
+            let prev_rg_clip = self.replaygain_clip;
+
+            let mut pro_changed = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Bitstream Passthrough (audio-spdif):");
+                let presets = [
+                    ("", "Disabled (Software PCM)"),
+                    ("ac3,eac3,dts,dts-hd,truehd", "All Surround (AC-3/E-AC-3/DTS/TrueHD)"),
+                    ("ac3,eac3", "Dolby Digital (AC-3 / E-AC-3)"),
+                    ("dts,dts-hd", "DTS / DTS-HD"),
+                ];
+                let spdif_label = presets
+                    .iter()
+                    .find(|(v, _)| *v == self.audio_spdif)
+                    .map(|(_, l)| *l)
+                    .unwrap_or("Custom Codec List");
+                egui::ComboBox::from_id_salt("audio_spdif_combo")
+                    .selected_text(spdif_label)
+                    .show_ui(ui, |ui| {
+                        for (val, lbl) in presets {
+                            if ui
+                                .selectable_label(self.audio_spdif == val, lbl)
+                                .clicked()
+                            {
+                                self.audio_spdif = val.to_string();
+                                pro_changed = true;
+                            }
+                        }
+                    });
+                ui.checkbox(&mut self.audio_exclusive, "Exclusive Audio Output")
+                    .on_hover_text("Request exclusive access to the hardware audio sink (WASAPI/ALSA/CoreAudio where supported).");
+            });
+
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label("ReplayGain Mode:");
+                egui::ComboBox::from_id_salt("replaygain_mode_combo")
+                    .selected_text(self.replaygain_mode.label())
+                    .show_ui(ui, |ui| {
+                        for mode in muvrix_player::ReplayGainMode::ALL {
+                            if ui
+                                .selectable_label(self.replaygain_mode == *mode, mode.label())
+                                .clicked()
+                            {
+                                self.replaygain_mode = *mode;
+                            }
+                        }
+                    });
+                ui.label("Preamp:");
+                ui.add(
+                    egui::Slider::new(&mut self.replaygain_preamp_db, -15.0..=15.0)
+                        .suffix(" dB"),
+                );
+                ui.checkbox(&mut self.replaygain_clip, "Allow Clipping");
+            });
+
+            if pro_changed
+                || self.audio_spdif != prev_spdif
+                || self.audio_exclusive != prev_excl
+                || self.replaygain_mode != prev_rg_mode
+                || (self.replaygain_preamp_db - prev_rg_preamp).abs() > f64::EPSILON
+                || self.replaygain_clip != prev_rg_clip
+            {
+                self.sync_audio_preferences();
+                self.save_media_settings();
             }
         });
     }

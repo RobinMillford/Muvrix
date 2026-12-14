@@ -37,8 +37,9 @@ finish-args:
   - --filesystem=xdg-music:ro
   - --filesystem=xdg-download:ro
 
-  # Desktop integration & MPRIS v2
+  # Desktop integration, StatusNotifierItem tray & MPRIS v2
   - --own-name=org.mpris.MediaPlayer2.muvrix
+  - --talk-name=org.kde.StatusNotifierWatcher
   - --talk-name=org.freedesktop.ScreenSaver
   - --talk-name=org.freedesktop.PowerManagement.Inhibit
 

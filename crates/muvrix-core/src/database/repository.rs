@@ -966,6 +966,28 @@ impl Repository {
         Ok(())
     }
 
+    pub fn update_connection(conn: &Connection, nc: &NetworkConnection) -> Result<()> {
+        conn.execute(
+            "UPDATE network_connections
+             SET name = ?1, protocol = ?2, host = ?3, port = ?4, remote_path = ?5,
+                 auth_type = ?6, credential_ref = ?7, is_anonymous = ?8, auto_connect = ?9
+             WHERE id = ?10",
+            params![
+                nc.name,
+                nc.protocol,
+                nc.host,
+                nc.port as i64,
+                nc.remote_path,
+                nc.auth_type,
+                nc.credential_ref,
+                nc.is_anonymous as i32,
+                nc.auto_connect as i32,
+                nc.id,
+            ],
+        )?;
+        Ok(())
+    }
+
     pub fn find_connection_by_endpoint(
         conn: &Connection,
         protocol: &str,

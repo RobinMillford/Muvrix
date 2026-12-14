@@ -379,6 +379,7 @@ pub struct SubtitleStyling {
     /// Scale multiplier factor (0.5..2.5).
     pub scale: f64,
     /// Whether to force these styles over embedded ASS script styles (legacy flag).
+    #[serde(default, skip_serializing)]
     pub ass_override: bool,
     /// Detailed ASS styling override policy.
     pub ass_override_mode: AssOverrideMode,

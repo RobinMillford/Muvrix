@@ -238,7 +238,7 @@ impl MuvrixApp {
             let mut enqueue_path: Option<String> = None;
             let mut select_item: Option<LibraryItemView> = None;
             let mut toggle_fav: Option<(i64, bool)> = None;
-            let mut trigger_scan_root: Option<i64> = None;
+            let mut trigger_scan_all = false;
             let mut selection_toggle: Option<i64> = None;
 
             // Header Toolbar
@@ -299,11 +299,12 @@ impl MuvrixApp {
                             !is_scanning,
                             egui::Button::new(RichText::new("Scan Library").size(12.0)),
                         )
+                        .on_hover_text("Scan all enabled library folders")
                         .clicked()
                     {
                         if let Ok(roots) = self.db.get_roots() {
-                            if let Some(first_root) = roots.first() {
-                                trigger_scan_root = Some(first_root.id);
+                            if roots.iter().any(|r| r.is_enabled) {
+                                trigger_scan_all = true;
                             } else {
                                 self.add_root_dialog_open = true;
                             }
@@ -1189,8 +1190,8 @@ impl MuvrixApp {
                 let _ = self.db.set_favourite(id, fav);
                 self.refresh_library();
             }
-            if let Some(root_id) = trigger_scan_root {
-                self.start_library_scan(root_id);
+            if trigger_scan_all {
+                self.start_all_library_scans();
             }
         });
     }

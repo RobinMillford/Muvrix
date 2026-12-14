@@ -123,12 +123,41 @@ impl DecodePolicy {
 
     /// Policy for the running platform.
     pub fn for_current(has_native_display: bool) -> Self {
+        Self::for_current_with_preference(has_native_display, None)
+    }
+
+    /// Policy for the running platform, honoring an optional saved user `hwdec`
+    /// preference unless overridden by `MUVRIX_TEST_HWDEC`.
+    pub fn for_current_with_preference(has_native_display: bool, user_hwdec: Option<&str>) -> Self {
         if let Some(forced) = Self::test_override() {
             log::warn!(
                 "TEST-ONLY decoder override active: MUVRIX_TEST_HWDEC={forced}. \
                  This bypasses the capability ladder and is not a production path."
             );
             return Self::pinned(PlatformFamily::current(), forced);
+        }
+        if let Some(pref) = user_hwdec
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "auto")
+        {
+            let static_mode = match pref {
+                "auto-safe" => Some("auto-safe"),
+                "vaapi" => Some("vaapi"),
+                "vaapi-copy" => Some("vaapi-copy"),
+                "nvdec" => Some("nvdec"),
+                "nvdec-copy" => Some("nvdec-copy"),
+                "vulkan" => Some("vulkan"),
+                "vulkan-copy" => Some("vulkan-copy"),
+                "videotoolbox" => Some("videotoolbox"),
+                "videotoolbox-copy" => Some("videotoolbox-copy"),
+                "d3d11va" => Some("d3d11va"),
+                "d3d11va-copy" => Some("d3d11va-copy"),
+                "no" => Some("no"),
+                _ => None,
+            };
+            if let Some(mode) = static_mode {
+                return Self::pinned(PlatformFamily::current(), mode);
+            }
         }
         Self::for_platform(PlatformFamily::current(), has_native_display)
     }

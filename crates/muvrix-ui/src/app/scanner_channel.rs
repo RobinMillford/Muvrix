@@ -187,6 +187,27 @@ impl MuvrixApp {
         });
     }
 
+    pub fn start_all_library_scans(&mut self) {
+        if self.active_scan_cancel.is_some() {
+            return;
+        }
+        let Ok(roots) = self.db.get_roots() else {
+            return;
+        };
+        let mut ids: Vec<i64> = roots
+            .into_iter()
+            .filter(|r| r.is_enabled)
+            .map(|r| r.id)
+            .collect();
+        if ids.is_empty() {
+            self.add_root_dialog_open = true;
+            return;
+        }
+        let first_id = ids.remove(0);
+        self.pending_scan_roots = ids;
+        self.start_library_scan(first_id);
+    }
+
     pub fn cancel_library_scan(&mut self) {
         if let Some(ref token) = self.active_scan_cancel {
             token.store(true, std::sync::atomic::Ordering::Relaxed);

@@ -125,6 +125,7 @@ pub enum BindOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingShortcutConflict {
     pub action: PlayerAction,
+    pub slot: BindingSlot,
     pub combination: KeyCombination,
     pub conflicts: Vec<(PlayerAction, BindingSlot)>,
 }
@@ -656,6 +657,7 @@ fn classic_bindings() -> BindingSet {
     b.add(A::TogglePlaylistDrawer, combo(K::L).with_ctrl());
     b.add(A::ToggleBrowserView, combo(K::B).with_ctrl());
     b.add(A::OpenFile, combo(K::O).with_ctrl());
+    b.add(A::OpenStreamUrl, combo(K::U).with_ctrl());
 
     // Advanced
     b.add(A::ShowShortcutHelp, combo(K::F1));
@@ -762,6 +764,7 @@ fn advanced_bindings() -> BindingSet {
     b.add(A::ToggleStatistics, combo(K::I));
     b.add(A::ToggleAlwaysOnTop, combo(K::T));
     b.add(A::OpenFile, combo(K::O).with_ctrl());
+    b.add(A::OpenStreamUrl, combo(K::U).with_ctrl());
 
     // Advanced
     b.add(A::ShowShortcutHelp, combo(K::Questionmark));
@@ -844,6 +847,7 @@ fn legacy_bindings() -> BindingSet {
     b.add(A::SpeedIncrease, combo(K::CloseBracket));
     b.add(A::SpeedReset, combo(K::Backspace));
     b.add(A::OpenFile, combo(K::O).with_ctrl());
+    b.add(A::OpenStreamUrl, combo(K::U).with_ctrl());
     b.add(A::ShowShortcutHelp, combo(K::F1));
     b.add_alt(A::ShowShortcutHelp, combo(K::Questionmark));
     b
@@ -1070,6 +1074,16 @@ impl KeyBindingMap {
             .unwrap_or_default()
     }
 
+    /// Formats `label (Key)` when `action` has a primary shortcut, or `label` otherwise.
+    pub fn with_label(&self, label: &str, action: PlayerAction) -> String {
+        let h = self.hint(action);
+        if h.is_empty() {
+            label.to_string()
+        } else {
+            format!("{label} ({h})")
+        }
+    }
+
     /// Returns every action/slot currently using `combination`.
     pub fn conflicting_slots(
         &self,
@@ -1101,11 +1115,16 @@ impl KeyBindingMap {
         }
     }
 
-    /// Binds a combination, clearing any conflicting assignment.
-    pub fn bind_replace(&mut self, action: PlayerAction, combination: KeyCombination) {
+    /// Binds a combination to `slot`, clearing any conflicting assignment.
+    pub fn bind_replace_slot(
+        &mut self,
+        action: PlayerAction,
+        slot: BindingSlot,
+        combination: KeyCombination,
+    ) {
         let conflicts = self.conflicting_slots(action, combination);
-        for (other, slot) in conflicts {
-            match slot {
+        for (other, other_slot) in conflicts {
+            match other_slot {
                 BindingSlot::Primary => {
                     self.bindings.remove(&other);
                 }
@@ -1114,15 +1133,29 @@ impl KeyBindingMap {
                 }
             }
         }
-        self.set_binding(action, combination);
+        self.set_slot_binding(action, slot, combination);
     }
 
-    /// Moves the conflicting action onto this action's previous combination.
-    pub fn bind_swap(&mut self, action: PlayerAction, combination: KeyCombination) {
-        let previous = self.bindings.get(&action).copied();
+    /// Binds a combination, clearing any conflicting assignment.
+    pub fn bind_replace(&mut self, action: PlayerAction, combination: KeyCombination) {
+        self.bind_replace_slot(action, BindingSlot::Primary, combination);
+    }
+
+    /// Moves the conflicting action onto `action`'s previous combination in `slot`.
+    pub fn bind_swap_slot(
+        &mut self,
+        action: PlayerAction,
+        slot: BindingSlot,
+        combination: KeyCombination,
+    ) {
+        let previous = match slot {
+            BindingSlot::Primary => self.bindings.get(&action).copied(),
+            BindingSlot::Alternate => self.alternates.get(&action).copied(),
+        };
         let conflicts = self.conflicting_slots(action, combination);
-        if let (Some(previous), Some((other, slot))) = (previous, conflicts.first().copied()) {
-            match slot {
+        if let (Some(previous), Some((other, other_slot))) = (previous, conflicts.first().copied())
+        {
+            match other_slot {
                 BindingSlot::Primary => {
                     self.bindings.insert(other, previous);
                 }
@@ -1131,7 +1164,12 @@ impl KeyBindingMap {
                 }
             }
         }
-        self.bind_replace(action, combination);
+        self.bind_replace_slot(action, slot, combination);
+    }
+
+    /// Moves the conflicting action onto this action's previous combination.
+    pub fn bind_swap(&mut self, action: PlayerAction, combination: KeyCombination) {
+        self.bind_swap_slot(action, BindingSlot::Primary, combination);
     }
 
     /// True when this action's primary binding was customised in this profile.
@@ -1141,14 +1179,51 @@ impl KeyBindingMap {
             .is_some_and(|edits| edits.contains_key(&action))
     }
 
+    /// Records a binding on either Primary or Alternate slot.
+    pub fn set_slot_binding(
+        &mut self,
+        action: PlayerAction,
+        slot: BindingSlot,
+        combination: KeyCombination,
+    ) {
+        match slot {
+            BindingSlot::Primary => {
+                self.bindings.insert(action, combination);
+                if self.alternates.get(&action) == Some(&combination) {
+                    self.alternates.remove(&action);
+                }
+                self.overrides
+                    .entry(self.profile)
+                    .or_default()
+                    .insert(action, combination);
+            }
+            BindingSlot::Alternate => {
+                if self.bindings.get(&action) == Some(&combination) {
+                    self.bindings.remove(&action);
+                }
+                self.alternates.insert(action, combination);
+            }
+        }
+    }
+
+    /// Clears the assignment from a single slot (`Primary` or `Alternate`).
+    pub fn unbind_slot(&mut self, action: PlayerAction, slot: BindingSlot) {
+        match slot {
+            BindingSlot::Primary => {
+                self.bindings.remove(&action);
+                if let Some(edits) = self.overrides.get_mut(&self.profile) {
+                    edits.remove(&action);
+                }
+            }
+            BindingSlot::Alternate => {
+                self.alternates.remove(&action);
+            }
+        }
+    }
+
     /// Records a primary binding as a per-profile override.
     pub fn set_binding(&mut self, action: PlayerAction, combination: KeyCombination) {
-        self.bindings.insert(action, combination);
-        self.alternates.remove(&action);
-        self.overrides
-            .entry(self.profile)
-            .or_default()
-            .insert(action, combination);
+        self.set_slot_binding(action, BindingSlot::Primary, combination);
     }
 
     pub fn reset_to_defaults(&mut self) {
@@ -1295,16 +1370,19 @@ impl MuvrixApp {
             });
 
             if let Some(res) = captured {
+                let slot = self.recording_shortcut_slot;
                 if let Some(combo) = res {
                     match self.keybindings.try_bind(target_action, combo) {
                         BindOutcome::Bound => {
-                            self.keybindings.set_binding(target_action, combo);
+                            self.keybindings
+                                .set_slot_binding(target_action, slot, combo);
                             let _ = self.keybindings.save_to_disk();
                             self.pending_shortcut_conflict = None;
                         }
                         BindOutcome::Conflict(conflicts) => {
                             self.pending_shortcut_conflict = Some(PendingShortcutConflict {
                                 action: target_action,
+                                slot,
                                 combination: combo,
                                 conflicts,
                             });
@@ -1312,6 +1390,7 @@ impl MuvrixApp {
                     }
                 }
                 self.recording_shortcut = None;
+                self.recording_shortcut_slot = BindingSlot::Primary;
                 return;
             }
             return;
@@ -1611,11 +1690,11 @@ impl MuvrixApp {
             _ if modal_active || over_hud => true,
             // Paused playback keeps controls reachable; this is the documented
             // default and can be turned off by the user hiding them manually.
-            _ if !playing => true,
+            _ if !playing || self.osd_autohide_delay.is_zero() => true,
             _ => self.last_mouse_activity.elapsed() < self.osd_autohide_delay,
         };
 
-        if visible {
+        if visible && !self.osd_autohide_delay.is_zero() {
             if let Some(remaining) = self
                 .osd_autohide_delay
                 .checked_sub(self.last_mouse_activity.elapsed())

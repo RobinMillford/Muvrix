@@ -196,10 +196,6 @@ fn test_d3_2_bauer_crossfeed_filter_presets_and_deduplication() {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "Homebrew libmpv lacks the bs2b audio filter; live application is verified on Linux/Windows"
-)]
 fn test_d3_2_bauer_crossfeed_apply_to_live_mpv_handle() {
     let handle = create_test_handle();
     let mut settings = EqualizerSettings {
@@ -209,16 +205,28 @@ fn test_d3_2_bauer_crossfeed_apply_to_live_mpv_handle() {
         ..Default::default()
     };
 
-    // Apply Chu Moy crossfeed to live mpv handle
+    // Apply Chu Moy crossfeed to live mpv handle (native bs2b or stereotools fallback)
     let res = EqualizerManager::apply_to_handle(&handle, &settings);
-    assert!(res.is_ok(), "Applying bs2b filter to mpv must succeed");
-
-    let current_af: String = handle.get_property_string("af").unwrap_or_default();
     assert!(
-        current_af.contains("bs2b=profile=cmoy"),
-        "Live mpv af property must reflect bs2b filter: got {}",
-        current_af
+        res.is_ok(),
+        "Applying crossfeed filter to mpv must succeed: {res:?}"
     );
+
+    let has_bs2b = EqualizerManager::supports_bs2b();
+    let current_af: String = handle.get_property_string("af").unwrap_or_default();
+    if has_bs2b {
+        assert!(
+            current_af.contains("bs2b=profile=cmoy"),
+            "Live mpv af property must reflect bs2b filter: got {}",
+            current_af
+        );
+    } else {
+        assert!(
+            current_af.contains("stereotools") && current_af.contains("0.76"),
+            "Live mpv af property must reflect stereotools fallback for Chu Moy: got {}",
+            current_af
+        );
+    }
 
     // Switch to Jan Meier live
     settings.crossfeed_preset = Bs2bPreset::JanMeier;
@@ -226,8 +234,17 @@ fn test_d3_2_bauer_crossfeed_apply_to_live_mpv_handle() {
     assert!(res2.is_ok());
 
     let current_af2: String = handle.get_property_string("af").unwrap_or_default();
-    assert!(current_af2.contains("bs2b=profile=jmeier"));
-    assert!(!current_af2.contains("profile=cmoy"));
+    if has_bs2b {
+        assert!(current_af2.contains("bs2b=profile=jmeier"));
+        assert!(!current_af2.contains("profile=cmoy"));
+    } else {
+        assert!(
+            current_af2.contains("stereotools") && current_af2.contains("0.65"),
+            "Live mpv af property must reflect stereotools fallback for Jan Meier: got {}",
+            current_af2
+        );
+        assert!(!current_af2.contains("0.76"));
+    }
 }
 
 // =============================================================================
@@ -333,10 +350,6 @@ fn test_d3_4_gapless_audio_queue_transitions_and_prefetch() {
 }
 
 #[test]
-#[cfg_attr(
-    target_os = "macos",
-    ignore = "Homebrew libmpv lacks the bs2b audio filter; live application is verified on Linux/Windows"
-)]
 fn test_d3_audio_filter_graph_preservation_and_deduplication() {
     let handle = create_test_handle();
     let mut eq = EqualizerSettings {
@@ -359,21 +372,27 @@ fn test_d3_audio_filter_graph_preservation_and_deduplication() {
 
     // 2. Apply unified filter graph with reversed stereo to live mpv handle
     let res = EqualizerManager::apply_unified_to_handle(&handle, &eq, true);
-    assert!(res.is_ok());
+    assert!(res.is_ok(), "apply_unified_to_handle failed: {res:?}");
 
     let af_str = handle.get_property_string("af").unwrap();
     // In mpv's internal af property representation:
     let pan_pos = af_str.find("pan").expect("pan filter");
     let vol_pos = af_str.find("volume").expect("volume filter");
     let eq_pos = af_str.find("equalizer").expect("equalizer filter");
-    let bs2b_pos = af_str.find("bs2b").expect("bs2b filter");
+    let crossfeed_pos = if EqualizerManager::supports_bs2b() {
+        af_str.find("bs2b").expect("bs2b filter")
+    } else {
+        af_str
+            .find("stereotools")
+            .expect("stereotools crossfeed fallback filter")
+    };
     let dyn_pos = af_str.find("dynaudnorm").expect("dynaudnorm filter");
 
     assert!(pan_pos < vol_pos, "pan must precede volume");
     assert!(vol_pos < eq_pos, "volume must precede equalizer");
-    assert!(eq_pos < bs2b_pos, "equalizer must precede crossfeed");
+    assert!(eq_pos < crossfeed_pos, "equalizer must precede crossfeed");
     assert!(
-        bs2b_pos < dyn_pos,
+        crossfeed_pos < dyn_pos,
         "crossfeed must precede dynamic normalizer"
     );
 }

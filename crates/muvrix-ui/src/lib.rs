@@ -33,6 +33,7 @@ pub mod telemetry;
 pub mod theme;
 pub mod thumbnail_cache;
 pub mod trace;
+pub mod tray;
 pub mod ui_components;
 pub mod views;
 pub mod wake;

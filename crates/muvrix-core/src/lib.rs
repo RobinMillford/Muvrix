@@ -3,17 +3,20 @@
 pub mod backup;
 pub mod browser;
 pub mod database;
+pub mod devices_and_cast;
 pub mod error;
 pub mod history;
 pub mod lyrics;
 pub mod metadata;
 pub mod network;
+pub mod online_subtitles;
 pub mod path;
 pub mod platform;
 pub mod playlist;
 pub mod scanner;
 pub mod search;
 pub mod thumbnails;
+pub mod ytdl_tools;
 
 pub use backup::{BackupError, BackupSettings, CURRENT_BACKUP_SCHEMA};
 pub use browser::{EntryKind, MediaBrowser, MediaBrowserEntry, MediaFilter, SortBy};
@@ -23,6 +26,11 @@ pub use database::{
     IntegrityScanProgress, MediaReachability, RelinkCandidate, Repository, RuleCombinationMode,
     RuleDefinition, RuleField, SelectedMetadataSummary, SmartCollection, SmartRule,
     LATEST_SCHEMA_VERSION,
+};
+pub use devices_and_cast::{
+    cast_url_to_chromecast, cast_url_to_dlna, cast_url_to_renderer, detect_local_media_devices,
+    discover_cast_renderers, discover_chromecast_renderers, discover_dlna_renderers, CastProtocol,
+    CastRenderer, DetectedMediaDevice, LocalMediaCastServer, MediaDeviceKind,
 };
 pub use error::{MuvrixError, Result};
 pub use history::{
@@ -40,9 +48,12 @@ pub use network::{
     CredentialVault, MockNetworkProvider, NetworkError, NetworkProvider, NetworkResult,
     PresentedHostKey, RemoteFileEntry, SftpProvider, SmbProvider, WebDavProvider,
 };
+pub use online_subtitles::{
+    compute_opensubtitles_hash, download_subtitle, search_subtitles, OnlineSubtitleResult,
+};
 pub use path::{
-    expand_tilde, find_project_root, is_streaming_url, resolve_media_path, resolve_preset,
-    MediaPathError,
+    expand_tilde, find_project_root, is_disc_or_capture_uri, is_streaming_url, resolve_media_path,
+    resolve_preset, MediaPathError,
 };
 pub use platform::{DistroInfo, PlatformInfo, SessionType};
 pub use playlist::{
